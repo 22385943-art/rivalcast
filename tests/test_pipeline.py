@@ -344,3 +344,48 @@ def test_raised_leg_is_read_from_one_frame():
     assert raised_leg(kick, rival) == ("derecha", True, "cuerpo")
     kick[RAN, :2] = (150, 145)
     assert raised_leg(kick, rival)[1] is False
+
+
+def _bout(seed=0, T=400):
+    """Dos esqueletos cualesquiera que se mueven, en unidades de alto de imagen."""
+    rng = np.random.default_rng(seed)
+    body = np.array([[0, -.5]] * 5 + [[-.05, -.4], [.05, -.4], [-.1, -.3], [.1, -.3], [-.1, -.35], [.1, -.35], [-.04, -.2], [.04, -.2], [-.05, -.1], [.05, -.1], [-.06, 0], [.06, 0]])
+    X = np.ones((T, 2, 17, 3))
+    X[..., :2] = body + np.array([[.5, .8], [1.1, .8]])[:, None] + np.cumsum(rng.normal(0, .003, (T, 2, 1, 2)), 0) + rng.normal(0, .01, (T, 2, 17, 2))
+    return X
+
+
+def test_strike_target_leaves_out_what_has_already_started():
+    from rivalcast.strikes import END, GAP, target
+    y = target([(100, 0, 2)], 200)
+    assert (y[100 - END:100 - GAP + 1, 0] == 2).all() and y[:, 0].sum() == 2 * (END - GAP + 1) and y[:, 1].sum() == 0
+
+
+def test_strike_pose_does_not_depend_on_the_camera_side():
+    """La misma pelea vista en espejo, más cerca y en otro sitio de la imagen da la misma postura."""
+    from rivalcast.strikes import canonical
+    a, b = _bout(), _bout()
+    b[..., 0] = 3 - b[..., 0]
+    b[..., :2] = b[..., :2] * 1.7 + .4
+    np.testing.assert_allclose(canonical(a), canonical(b), atol=1e-3)
+
+
+def test_strike_model_never_sees_the_future():
+    from rivalcast.strikes import StrikeModel, canonical, smooth
+
+    class Net:
+        def __init__(self, seed, D):
+            self.w = np.random.default_rng(seed).normal(0, .05, (D, 3))
+
+        def predict_proba(self, X):
+            e = np.exp(np.clip(X @ self.w[:X.shape[1]], -5, 5))
+            return e / e.sum(1, keepdims=True)
+
+    m = StrikeModel()
+    m.detector = lambda C, ok, net=Net(1, 364): net.predict_proba(__import__("rivalcast.strikes", fromlist=["window"]).window(C, (-10, -6, -3, 0, 3, 6, 10)).reshape(2 * len(C), -1)).reshape(-1, 2, 3)
+    m.linear, m.trees, m.kappa = Net(2, 400), Net(3, 400), 60
+    a, b, ok, no = _bout(), _bout(), np.ones(400, bool), np.zeros(400, bool)
+    b[250:, 0, :, :2] += .3
+    pa, pb = (m.predict(canonical(smooth(x, no)), ok) for x in (a, b))
+    np.testing.assert_array_equal(pa[:250], pb[:250])
+    assert np.abs(pa[260:] - pb[260:]).max() > 0

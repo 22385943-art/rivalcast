@@ -7,6 +7,7 @@
   python -m rivalcast video    pelea.mp4 --tape tapes/20260124_pelea.npz --tapes tapes --fighter gaethje --start 5:00 --end 7:00
   python -m rivalcast style    scrape_ufc_stats --fighter "Justin Gaethje" --rival "Paddy Pimblett"
   python -m rivalcast court    TrackID3x3 --out baloncesto.mp4
+  python -m rivalcast strikes  StrikeMetrics
   python -m rivalcast selftest
 """
 import argparse
@@ -91,6 +92,8 @@ def main():
     c = sub.add_parser("court", help="baloncesto 3x3 real: examen en partidos no vistos, o el vídeo con --out")
     c.add_argument("folder", help="copia local de github.com/open-starlab/TrackID3x3"), c.add_argument("--out")
     c.add_argument("--check", action="store_true", help="error de la lectura del vídeo frente a las posiciones medidas")
+    k = sub.add_parser("strikes", help="anticipar puños y patadas: examen en peleas profesionales reales no estudiadas")
+    k.add_argument("folder", help="copia local de github.com/sswhitehat/StrikeMetrics---Kickboxing-AI-Tool")
     s = sub.add_parser("selftest", help="comprueba el motor con peleas sintéticas (tarda unos minutos)")
     s.add_argument("--seed", type=int, default=11)
     a = ap.parse_args()
@@ -126,6 +129,13 @@ def main():
             print(f"{k:<24}error {r['error'][k]:.3f}   aciertos {100 * r['acierto'][k]:.0f}%   dirección al arrancar desde parado {100 * r['desde_parado'][k]:.0f}%")
         for k, (m, lo, hi) in r["mejora"].items():
             print(f"error {m:.1f}% menor que '{k}' ({lo:.1f} a {hi:.1f})")
+    elif a.cmd == "strikes":
+        from .strikes import exam, load_all
+        for name, r in exam(load_all(a.folder)):
+            print(f"{name}: {r['golpes']} golpes anotados, {r['n']} momentos")
+            for k, (m, lo, hi) in r["mejora"].items():
+                print(f"  error {m:.1f}% menor que '{k}' ({lo:.1f} a {hi:.1f})")
+            print(f"  entre un momento con golpe y otro sin él, acierta cuál es el {100 * r['orden_golpe']:.0f}% de las veces")
     elif a.cmd == "fetch":
         from .sources import CATALOG, fetch
         if a.name in CATALOG:

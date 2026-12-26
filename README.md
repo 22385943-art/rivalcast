@@ -120,7 +120,32 @@ Se añaden en `schema.py` (catálogo) y `kinematics.py` (`detect`).
 
 ## Límites conocidos
 
-- Las precisiones medidas son sobre peleas sintéticas (`selftest`) . La predicción de técnicas aún no se ha medido con peleas reales. **Falta medirlo con peleas de la UFC.**
+- Las precisiones medidas son sobre peleas sintéticas (`selftest`) . La predicción técnica a técnica de `train` y `video` solo se ha medido en peleas sintéticas. La de puño o patada, en peleas reales (abajo). **Falta medirlo con peleas de la UFC.**
+
+### Anticipar puños y patadas en peleas profesionales reales
+
+```
+git clone https://github.com/sswhitehat/StrikeMetrics---Kickboxing-AI-Tool StrikeMetrics
+python -m rivalcast strikes StrikeMetrics
+```
+
+Aprende de cinco combates de kickboxing y muay thai de ONE y Glory, ya convertidos en puntos del cuerpo (`skeletons.py`, `strikes.py`).
+Para cada peleador dice si en el próximo segundo llega un puño, una patada o nada. Se le pregunta entre 0,3 y 1,3 segundos antes del impacto.
+Un detector aprendido en los combates anotados a mano busca los golpes en los otros tres.
+
+| Combate no estudiado | Golpes | Error frente a decir siempre la media | Error frente a mirar solo la distancia | Orden |
+|---|---|---|---|---|
+| Anotado a mano, largo | 206 | 7,5% menor (5,0 a 9,7) | 6,7% menor (4,3 a 8,9) | 67% |
+| Anotado a mano, corto | 59 | 1,2% menor (-3,1 a 5,5) | 0,5% mayor (4,9 mayor a 4,2 menor) | 58% |
+
+"Orden" es la frecuencia con que da más probabilidad a un momento con golpe que a uno sin él; el azar es 50%.
+Los ajustes se eligieron en los otros tres combates, con golpes encontrados por el detector.
+
+- En el combate corto no se puede afirmar que mejore: el intervalo incluye el cero.
+- Se queda corto: en el largo, cuando dice 16% pasa el 34% de las veces. El detector se pierde cerca de la mitad de los golpes.
+- Corregir con el ritmo del propio combate dobla la mejora en el largo (de 3,5% a 7,5%).
+- Sin imagen no se sabe quién es quién tras un corte de plano: no hay hábitos por peleador.
+- La pareja de peleadores se elige mirando el combate entero; acierta 164 de los 182 peleadores anotados. Los porcentajes solo miran el pasado.
 
 ### Lectura de combate real
 
