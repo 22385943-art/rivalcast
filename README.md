@@ -43,6 +43,17 @@ python -m rivalcast video pelea.mp4 --tape tapes/20250308_pelea.npz --tapes tape
 - `--start` y `--end` cuentan tiempo de pelea leído, sin descansos.
 - `--quality full` lee más rápido y con algo menos de precisión.
 
+## Punto de partida con estadística real
+
+```
+git clone https://github.com/Greco1899/scrape_ufc_stats
+python -m rivalcast style scrape_ufc_stats                             # nota en combates no vistos
+python -m rivalcast style scrape_ufc_stats --fighter "Justin Gaethje"  # ritmo previsto y similares
+```
+
+Dice con qué frecuencia lanza cada cosa un peleador y quién pelea como él. No dice cuándo: eso sale del vídeo.
+Todavía no está conectado al modelo de vídeo. Los datos no se incluyen aquí (GPL-3.0).
+
 ## Otras disciplinas y otros deportes
 
 - **Contacto.** `read --discipline boxing` (o `kickboxing`, `muaythai`, `taekwondo`, `mma`). Todas comparten catálogo y modelo: lo aprendido en boxeo sirve para las manos en MMA.

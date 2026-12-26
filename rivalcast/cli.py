@@ -5,6 +5,7 @@
   python -m rivalcast train    tapes
   python -m rivalcast report   tapes --fighter gaethje
   python -m rivalcast video    pelea.mp4 --tape tapes/20260124_pelea.npz --tapes tapes --fighter gaethje --start 5:00 --end 7:00
+  python -m rivalcast style    scrape_ufc_stats --fighter "Justin Gaethje" --rival "Paddy Pimblett"
   python -m rivalcast selftest
 """
 import argparse
@@ -84,12 +85,28 @@ def main():
     v.add_argument("--fighter", required=True), v.add_argument("--name"), v.add_argument("--model", default="model.pkl")
     v.add_argument("--start", default="0:00", help="minuto de pelea leída, sin contar descansos"), v.add_argument("--end")
     v.add_argument("--out", default="analisis.mp4")
+    y = sub.add_parser("style", help="ritmo previsto y similares con estadística real de la UFC")
+    y.add_argument("folder", help="copia local de github.com/Greco1899/scrape_ufc_stats"), y.add_argument("--fighter"), y.add_argument("--rival")
     s = sub.add_parser("selftest", help="comprueba el motor con peleas sintéticas (tarda unos minutos)")
     s.add_argument("--seed", type=int, default=11)
     a = ap.parse_args()
     clock = lambda x: parse_rounds(f"{x}-{x}")[0][0]
 
-    if a.cmd == "fetch":
+    if a.cmd == "style":
+        from .stats import WHAT_ES, StyleModel, load_fights
+        model = StyleModel(load_fights(a.folder)).fit()
+        if a.fighter:
+            x = model.fighter(a.fighter, a.rival)
+            print(f"{a.fighter}{f' contra {a.rival}' if a.rival else ''}: {x['minutes']:.0f} min de UFC. Pelean parecido: {', '.join(x['like'])}")
+            print(f"{'por minuto':<24}{'previsto':>9}{'él':>8}{'similares':>11}{'UFC':>8}{'peso de él':>12}")
+            for j, w in enumerate(WHAT_ES):
+                print(f"{w:<24}{x['rate'][j]:>9.2f}{x['own'][j]:>8.2f}{x['similar'][j]:>11.2f}{x['ufc'][j]:>8.2f}{100 * x['weight'][j]:>11.0f}%")
+        else:
+            r = model.examine()
+            print(f"{r['n']} actuaciones en {r['veladas']} veladas desde 2022, no vistas al ajustar")
+            for j, w in enumerate(WHAT_ES):
+                print(f"{w:<24}error {r['mejora'][j]:.0f}% menor que con su media prudente ({r['lo'][j]:.0f} a {r['hi'][j]:.0f})")
+    elif a.cmd == "fetch":
         from .sources import CATALOG, fetch
         if a.name in CATALOG:
             fetch(a.name, a.out)

@@ -176,3 +176,31 @@ def test_download_options_are_parsed():
         (717139, "486x274", 300, "156 MB"), (717151, "720x406", 1500, "619 MB"), (717153, "1280x720", 3000, "1 GB"), (717138, "1280x720", 9219, "4 GB")))
     files = parse_files(html)
     assert len(files) == 4 and choose(files)[4].endswith("717153")
+
+
+def test_style_forecast_uses_only_the_past():
+    """Cambiar los combates futuros no puede cambiar la previsión de los anteriores."""
+    from datetime import datetime, timedelta
+
+    from rivalcast.stats import NW, StyleModel
+    rng = np.random.default_rng(0)
+    rate = rng.gamma(2, 1, (30, NW)) + .1
+
+    def league(change):
+        out = []
+        for k in range(600):
+            a, b = rng2.choice(30, 2, replace=False)
+            y = np.stack([rng2.poisson(rate[a] * 10), rng2.poisson(rate[b] * 10)]).astype(float)
+            out.append(dict(date=datetime(2015, 1, 1) + timedelta(days=5 * k), event=str(k), names=(f"p{a}", f"p{b}"), minutes=10.0,
+                            tries=y * (5 if change and k >= 400 else 1), weight="Bout"))
+        return out
+
+    rng2 = np.random.default_rng(1)
+    x = StyleModel(league(False))
+    rng2 = np.random.default_rng(1)
+    z = StyleModel(league(True))
+    cut = x.date <= datetime(2015, 1, 1) + timedelta(days=5 * 400)
+    np.testing.assert_allclose(x.Z[cut], z.Z[cut])
+    idx = np.flatnonzero(cut & (x.date >= datetime(2017, 1, 1)))
+    for p, q in zip(x._parts(idx, None), z._parts(idx, None)):
+        np.testing.assert_allclose(p, q)
