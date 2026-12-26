@@ -204,3 +204,26 @@ def test_style_forecast_uses_only_the_past():
     idx = np.flatnonzero(cut & (x.date >= datetime(2017, 1, 1)))
     for p, q in zip(x._parts(idx, None), z._parts(idx, None)):
         np.testing.assert_allclose(p, q)
+
+
+def _possession(seed=0, T=200):
+    from rivalcast.court import Possession
+    rng = np.random.default_rng(seed)
+    xy = np.array([7.5, 6]) + rng.normal(0, 2, (1, 6, 2)) + np.cumsum(rng.normal(0, .04, (T, 6, 2)), 0)
+    return Possession(1, xy, [1, 2, 3, 4, 5, 6], np.array([True] * 3 + [False] * 3))
+
+
+def test_court_context_never_sees_the_future():
+    from rivalcast.court import context
+    a, b = _possession(), _possession()
+    b.xy[120:] += 3
+    np.testing.assert_array_equal(context(a)[:120], context(b)[:120])
+
+
+def test_court_directions():
+    """Desde la línea de triples mirando al aro, la derecha del jugador es la derecha de la imagen (x decrece)."""
+    from rivalcast.court import BASKET, MOVES, moves
+    p = _possession()
+    for name, v in dict(attack=(0, -2), open=(0, 2), right=(-2, 0), left=(2, 0), stay=(0, 0)).items():
+        p.xy = BASKET + [0, 6] + np.arange(200)[:, None, None] / 30 * np.array(v, float) + np.zeros((200, 6, 2))
+        assert (moves(p)[0] == MOVES.index(name)).all(), name

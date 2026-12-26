@@ -54,11 +54,36 @@ python -m rivalcast style scrape_ufc_stats --fighter "Justin Gaethje"  # ritmo p
 Dice con qué frecuencia lanza cada cosa un peleador y quién pelea como él. No dice cuándo: eso sale del vídeo.
 Todavía no está conectado al modelo de vídeo. Los datos no se incluyen aquí (GPL-3.0).
 
+## Baloncesto real
+
+```
+git clone https://github.com/open-starlab/TrackID3x3
+python -m rivalcast court TrackID3x3                       # examen en partidos no vistos
+python -m rivalcast court TrackID3x3 --out baloncesto.mp4  # el vídeo, sobre el clip real
+```
+
+Para cada jugador, qué hará en el próximo segundo: quedarse, atacar el aro, abrirse, irse a su izquierda o a su derecha.
+Las cinco suman 100%. Aprende de posiciones reales de baloncesto 3x3 y el partido del clip queda fuera del entrenamiento.
+
+Examen en 5 partidos posteriores a los usados para aprender (43 posesiones, 45.246 momentos, tomados cada 0,2 s):
+
+| Pronóstico | Aciertos | Dirección al arrancar desde parado (n = 1.960) |
+|---|---|---|
+| La costumbre del jugador | 42% | 48% |
+| Que siga la inercia que lleva | 56% | 48% |
+| **Modelo** | **62%** | **57%** |
+
+Su error (pérdida logarítmica) es un 33,7% menor que el de la costumbre (32,5 a 34,8) y un 14,9% menor que el de la inercia (13,9 a 15,9).
+
+- Las posiciones de los jugadores vienen en los datos, no las lee todavía `read`.
+- No hay balón en los datos: no predice tiro, pase ni bote.
+- Corregir por jugador apenas aporta aquí, y tomar prestado de sus similares, nada: son 9 dorsales y todos parecidos.
+
 ## Otras disciplinas y otros deportes
 
 - **Contacto.** `read --discipline boxing` (o `kickboxing`, `muaythai`, `taekwondo`, `mma`). Todas comparten catálogo y modelo: lo aprendido en boxeo sirve para las manos en MMA.
 - **Cualquier duelo de uno contra uno.** `train --auto` descubre los movimientos solo, sin catálogo, y los describe por lo que hace el cuerpo ("La pierna trasera alta y adelante").
-- **Deportes con balón o de equipo.** El modelo y los gráficos sirven tal cual, pero falta leer el balón y a más de dos jugadores.
+- **Deportes con balón o de equipo.** Hay una primera versión de baloncesto (arriba). Falta leer del vídeo el balón y a más de dos jugadores.
 
 Para dar nombres propios a un deporte se crea un `Sport` (`schema.py`) con sus acciones y su detector. El modelo no se toca.
 

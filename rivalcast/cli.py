@@ -6,6 +6,7 @@
   python -m rivalcast report   tapes --fighter gaethje
   python -m rivalcast video    pelea.mp4 --tape tapes/20260124_pelea.npz --tapes tapes --fighter gaethje --start 5:00 --end 7:00
   python -m rivalcast style    scrape_ufc_stats --fighter "Justin Gaethje" --rival "Paddy Pimblett"
+  python -m rivalcast court    TrackID3x3 --out baloncesto.mp4
   python -m rivalcast selftest
 """
 import argparse
@@ -87,6 +88,8 @@ def main():
     v.add_argument("--out", default="analisis.mp4")
     y = sub.add_parser("style", help="ritmo previsto y similares con estadística real de la UFC")
     y.add_argument("folder", help="copia local de github.com/Greco1899/scrape_ufc_stats"), y.add_argument("--fighter"), y.add_argument("--rival")
+    c = sub.add_parser("court", help="baloncesto 3x3 real: examen en partidos no vistos, o el vídeo con --out")
+    c.add_argument("folder", help="copia local de github.com/open-starlab/TrackID3x3"), c.add_argument("--out")
     s = sub.add_parser("selftest", help="comprueba el motor con peleas sintéticas (tarda unos minutos)")
     s.add_argument("--seed", type=int, default=11)
     a = ap.parse_args()
@@ -106,6 +109,17 @@ def main():
             print(f"{r['n']} actuaciones en {r['veladas']} veladas desde 2022, no vistas al ajustar")
             for j, w in enumerate(WHAT_ES):
                 print(f"{w:<24}error {r['mejora'][j]:.0f}% menor que con su media prudente ({r['lo'][j]:.0f} a {r['hi'][j]:.0f})")
+    elif a.cmd == "court" and a.out:
+        from .court_video import render
+        print(f"Vídeo en {a.out}. La opción más probable fue la que pasó el {100 * render(a.folder, a.out).hits:.0f}% de las veces en ese clip")
+    elif a.cmd == "court":
+        from .court import dataset, examine, load
+        r = examine(dataset(load(a.folder)))
+        print(f"{r['n']} momentos de {r['posesiones']} posesiones en partidos no vistos al aprender")
+        for k in r["error"]:
+            print(f"{k:<24}error {r['error'][k]:.3f}   aciertos {100 * r['acierto'][k]:.0f}%   dirección al arrancar desde parado {100 * r['desde_parado'][k]:.0f}%")
+        for k, (m, lo, hi) in r["mejora"].items():
+            print(f"error {m:.1f}% menor que '{k}' ({lo:.1f} a {hi:.1f})")
     elif a.cmd == "fetch":
         from .sources import CATALOG, fetch
         if a.name in CATALOG:
