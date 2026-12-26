@@ -60,10 +60,11 @@ Todavía no está conectado al modelo de vídeo. Los datos no se incluyen aquí 
 git clone https://github.com/open-starlab/TrackID3x3
 python -m rivalcast court TrackID3x3                       # examen en partidos no vistos
 python -m rivalcast court TrackID3x3 --out baloncesto.mp4  # el vídeo, sobre el clip real
+python -m rivalcast court TrackID3x3 --check               # error de la lectura del vídeo
 ```
 
 Para cada jugador, qué hará en el próximo segundo: quedarse, atacar el aro, abrirse, irse a su izquierda o a su derecha.
-Las cinco suman 100%. Aprende de posiciones reales de baloncesto 3x3 y el partido del clip queda fuera del entrenamiento.
+Las cinco suman 100%. Aprende de posiciones reales de baloncesto 3x3; los partidos de los dos clips quedan fuera del entrenamiento.
 
 Examen en 5 partidos posteriores a los usados para aprender (43 posesiones, 45.246 momentos, tomados cada 0,2 s):
 
@@ -75,15 +76,29 @@ Examen en 5 partidos posteriores a los usados para aprender (43 posesiones, 45.2
 
 Su error (pérdida logarítmica) es un 33,7% menor que el de la costumbre (32,5 a 34,8) y un 14,9% menor que el de la inercia (13,9 a 15,9).
 
-- Las posiciones de los jugadores vienen en los datos, no las lee todavía `read`.
-- No hay balón en los datos: no predice tiro, pase ni bote.
+**Lectura del vídeo** (`team.py`). Encuentra la pista por el color del suelo, a los jugadores, los dos equipos por la camiseta y el balón.
+Comparada con las posiciones medidas, que no ve:
+
+| | Clip limpio (3,3 s) | Clip difícil (5,5 s) |
+|---|---|---|
+| Error mediano | 17 cm | 28 cm |
+| A menos de 1 m del jugador correcto | 100% | 80% |
+| Aciertos con lo que lee | 79% | 57% |
+| Aciertos con las posiciones medidas | 78% | 62% |
+| Aciertos diciendo siempre "se queda" | 53% | 49% |
+
+En el difícil se juntan tres jugadores bajo el aro y dos paneles del clip original tapan parte de la pista. **La lectura se ha ajustado mirando estos dos clips**: falta medirla en otros.
+
+- Supone cámara fija, media pista 3x3 entera en la imagen, suelo de un color distinto al de alrededor y la canasta al fondo.
+- En las manos el balón casi no se ve: se da por hecho que sigue siendo del último que lo tocó.
+- Aún no predice tiro, pase ni bote: los partidos con los que aprende no traen el balón.
 - Corregir por jugador apenas aporta aquí, y tomar prestado de sus similares, nada: son 9 dorsales y todos parecidos.
 
 ## Otras disciplinas y otros deportes
 
 - **Contacto.** `read --discipline boxing` (o `kickboxing`, `muaythai`, `taekwondo`, `mma`). Todas comparten catálogo y modelo: lo aprendido en boxeo sirve para las manos en MMA.
 - **Cualquier duelo de uno contra uno.** `train --auto` descubre los movimientos solo, sin catálogo, y los describe por lo que hace el cuerpo ("La pierna trasera alta y adelante").
-- **Deportes con balón o de equipo.** Hay una primera versión de baloncesto (arriba). Falta leer del vídeo el balón y a más de dos jugadores.
+- **Deportes con balón o de equipo.** Hay una primera versión de baloncesto (arriba). Lee a los seis jugadores y el balón; otros formatos aún no se han probado.
 
 Para dar nombres propios a un deporte se crea un `Sport` (`schema.py`) con sus acciones y su detector. El modelo no se toca.
 

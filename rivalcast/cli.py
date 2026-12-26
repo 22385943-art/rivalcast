@@ -90,6 +90,7 @@ def main():
     y.add_argument("folder", help="copia local de github.com/Greco1899/scrape_ufc_stats"), y.add_argument("--fighter"), y.add_argument("--rival")
     c = sub.add_parser("court", help="baloncesto 3x3 real: examen en partidos no vistos, o el vídeo con --out")
     c.add_argument("folder", help="copia local de github.com/open-starlab/TrackID3x3"), c.add_argument("--out")
+    c.add_argument("--check", action="store_true", help="error de la lectura del vídeo frente a las posiciones medidas")
     s = sub.add_parser("selftest", help="comprueba el motor con peleas sintéticas (tarda unos minutos)")
     s.add_argument("--seed", type=int, default=11)
     a = ap.parse_args()
@@ -109,9 +110,14 @@ def main():
             print(f"{r['n']} actuaciones en {r['veladas']} veladas desde 2022, no vistas al ajustar")
             for j, w in enumerate(WHAT_ES):
                 print(f"{w:<24}error {r['mejora'][j]:.0f}% menor que con su media prudente ({r['lo'][j]:.0f} a {r['hi'][j]:.0f})")
+    elif a.cmd == "court" and a.check:
+        from .court_video import CLIPS, check
+        for clip in CLIPS:
+            print(clip, json.dumps({k: round(v, 2) for k, v in check(a.folder, clip).items()}, ensure_ascii=False))
     elif a.cmd == "court" and a.out:
         from .court_video import render
-        print(f"Vídeo en {a.out}. La opción más probable fue la que pasó el {100 * render(a.folder, a.out).hits:.0f}% de las veces en ese clip")
+        render(a.folder, a.out)
+        print(f"Vídeo en {a.out}")
     elif a.cmd == "court":
         from .court import dataset, examine, load
         r = examine(dataset(load(a.folder)))

@@ -227,3 +227,62 @@ def test_court_directions():
     for name, v in dict(attack=(0, -2), open=(0, 2), right=(-2, 0), left=(2, 0), stay=(0, 0)).items():
         p.xy = BASKET + [0, 6] + np.arange(200)[:, None, None] / 30 * np.array(v, float) + np.zeros((200, 6, 2))
         assert (moves(p)[0] == MOVES.index(name)).all(), name
+
+
+def test_lineup_leaves_the_referee_out():
+    """El árbitro viste parecido a un equipo y está siempre a la vista, pero no marca a nadie."""
+    from rivalcast.team import lineup
+    rng = np.random.default_rng(0)
+    base = np.array([[13.5, 10.5], [3, 5], [7, 8], [12, 6], [4, 5.5], [7, 9], [12, 7]], float)       # el 0 es el árbitro
+    color = np.array([[137, 105]] + [[140, 105]] * 3 + [[106, 152]] * 3, float)
+    seen = [(base + rng.normal(0, .05, base.shape), color + rng.normal(0, 3, color.shape)) for _ in range(20)]
+    _, pick, _ = lineup(seen, 16)
+    assert {frozenset(pick[:3]), frozenset(pick[3:])} == {frozenset({1, 2, 3}), frozenset({4, 5, 6})}
+
+
+def test_roster_recovers_a_hidden_player():
+    from rivalcast.team import Roster
+    path = lambda t: np.array([[2 + .1 * t, 5], [8, 5], [12, 8]])
+    color = np.array([[140, 105], [106, 152], [140, 105]], float)
+    r = Roster(16, 0, path(0), color)
+    for t in range(1, 20):
+        show = [1, 2] if 5 <= t < 15 else [2, 0, 1]
+        got = r.step(t, path(t)[show], color[show])
+        assert [show[g] if g >= 0 else None for g in got] == [None if 5 <= t < 15 else 0, 1, 2]
+
+
+def test_court_is_found_from_its_floor():
+    import cv2
+    from rivalcast.team import find_court
+    img = np.full((450, 800, 3), (150, 150, 145), np.uint8)
+    q = np.array([[560, 240], [770, 370], [180, 250], [40, 400]])
+    cv2.fillPoly(img, [q[[0, 1, 3, 2]]], (90, 110, 200))
+    boxes = np.array([[x - 12, y - 60, x + 12, y, .9] for x, y in ((300, 300), (420, 340), (520, 290), (100, 230), (600, 330))], float)
+    for x0, y0, x1, y1, _ in boxes.astype(int):
+        cv2.rectangle(img, (x0, y0), (x1, y1), (30, 30, 30), -1)
+    assert np.abs(find_court(img, boxes) - q).max() < 8
+
+
+def test_video_forecast_never_sees_the_future():
+    """Cambiar lo que se lee después de un fotograma no cambia los porcentajes hasta ese fotograma."""
+    from rivalcast.court_video import forecast
+    from rivalcast.team import Reading
+
+    class Stub:
+        def predict(self, X, who):
+            z = np.stack([X[:, k::5].sum(1) for k in range(5)], 1)
+            e = np.exp(z / 50 - (z / 50).max(1, keepdims=True))
+            return e / e.sum(1, keepdims=True)
+
+    def reading(change):
+        r = Reading()
+        r.fps, r.frames, r.start, r.team = 16, [None] * 60, 0, np.repeat([0, 1], 3)
+        r.xy, r.owner = _possession(T=60).xy.copy(), [None] * 10 + [1] * 50
+        if change:
+            r.xy[31:] += 2
+            r.owner[31:] = [4] * 29
+        return r
+
+    a, b = forecast(Stub(), reading(False))[0], forecast(Stub(), reading(True))[0]
+    np.testing.assert_array_equal(a[:31], b[:31])
+    assert np.abs(a[40:] - b[40:]).max() > 0

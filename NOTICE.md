@@ -4,10 +4,11 @@
 |---|---|---|---|
 | BlazePose (MediaPipe) | `models/pose_*.tflite` | Google | Apache 2.0 |
 | MoveNet MultiPose, convertido a ONNX y con entrada de tamaño variable | `models/movenet_multipose.onnx` | Google | Apache 2.0 |
+| YOLOX-s, sin cambios (versión 0.1.1rc0, https://github.com/Megvii-BaseDetection/YOLOX) | `models/yolox_s.onnx` | Megvii | Apache 2.0 |
 | Inter | `assets/Inter-*.otf` | The Inter Project Authors | SIL Open Font License 1.1 |
 
 Texto de las licencias en `licenses/`. Las peleas no se incluyen en el repositorio.
 
 Datos que usa la parte de baloncesto (`court.py`, `court_video.py`), tampoco incluidos en el repositorio:
 
-- **TrackID3x3**, de Yamada et al. (https://github.com/open-starlab/TrackID3x3), licencia CC BY 4.0. El vídeo que se genera a partir de su clip está recortado, ampliado y ralentizado, y lleva los gráficos encima. Hay que mantener el crédito que aparece en la imagen.
+- **TrackID3x3**, de Yamada et al. (https://github.com/open-starlab/TrackID3x3), licencia CC BY 4.0. El vídeo que se genera a partir de su clip está recortado, ampliado y ralentizado, sin las marcas que traía dibujadas, y lleva los gráficos encima. Hay que mantener el crédito que aparece en la imagen.
