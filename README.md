@@ -111,7 +111,7 @@ Se añaden en `schema.py` (catálogo) y `kinematics.py` (`detect`).
 
 ## Cómo funciona
 
-1. **Quién es quién.** Antes de empezar mira 48 fotogramas repartidos por la pelea y aprende cómo van vestidos los dos peleadores y el árbitro. MoveNet los localiza y BlazePose saca su pose 3D.
+1. **Quién es quién.** Antes de empezar mira 48 fotogramas repartidos por la pelea y aprende cómo van vestidos, guantes incluidos, los dos peleadores y el árbitro. Dos personas de un mismo fotograma nunca se toman por la misma. Si solo ve a un peleador, busca al otro a su lado, a su mismo tamaño. MoveNet los localiza y BlazePose saca su pose 3D.
 2. **Ángulo de cámara.** Todo se mide en el eje entre los dos peleadores, no en el de la imagen.
 3. **Técnicas** detectadas por la trayectoria 3D de manos, pies y cadera. La altura de una patada se compara con las rodillas, la cadera y el cuello del rival.
 4. **El futuro es la etiqueta.** El modelo ve solo el pasado y aprende qué empieza entre 0,2 y 1,2 s después.
@@ -120,7 +120,22 @@ Se añaden en `schema.py` (catálogo) y `kinematics.py` (`detect`).
 
 ## Límites conocidos
 
-- Las precisiones medidas son sobre peleas sintéticas (`selftest`) . Con imagen real solo se ha probado en una foto y en 7 fotogramas de un combate de kickboxing. **Falta medirlo con peleas de la UFC.**
+- Las precisiones medidas son sobre peleas sintéticas (`selftest`) . La predicción de técnicas aún no se ha medido con peleas reales. **Falta medirlo con peleas de la UFC.**
+
+### Lectura de combate real
+
+Medida a mano en fotogramas de un vídeo de kickboxing (AAVISIE, «EK Kickboksen in de IISPA», 2023, CC BY 3.0, vía Wikimedia Commons), a unos 6 por segundo.
+Cuenta como acierto situar a la peleadora correcta a menos de 35 píxeles, en una imagen de 640 de ancho. No mide la precisión de brazos y piernas.
+
+| | Lector anterior | Lector actual |
+|---|---|---|
+| Fotogramas usados para ajustarlo (n = 74) | 55 bien, 14 a otra persona | 68 bien, 0 a otra persona |
+| Mismo combate, momento no visto al ajustar (n = 28) | 14 bien, 14 al árbitro | 27 bien, 0 a otra persona |
+| Otro combate, las dos en la esquina tras el poste (n = 15) | 3 bien, 10 a otra persona | 1 bien, 11 a otra persona |
+
+- En la esquina falla: con las dos medio tapadas elige a gente del público.
+- `raised_leg` reconoce patadas y rodillas en un solo fotograma. Marcó 6 veces una pierna en alto en 49 fotogramas y las 6 lo eran; se le escapan algunas.
+
 - Suelo, clinch y pelea contra la valla: se leen mal o no se leen. Esos planos no cuentan para aprender.
 - Con la cámara casi alineada con los dos (uno tapa al otro) baja la precisión.
 - No distingue si el golpe entra ni si es una finta.

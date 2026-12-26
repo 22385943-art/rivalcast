@@ -105,6 +105,31 @@ class PeopleFinder:
                 p.skin = bare_skin(rgb, p.px)
                 out.append(p)
 
+    def beside(self, rgb, one, others=(), min_skin=0.38):
+        """Busca al rival de `one` probando el lector de puntos a su lado, a su mismo tamaño y a su misma altura del suelo.
+
+        Las cuerdas, la valla o el propio rival hacen fallar a cualquier detector de cuerpo entero; aquí no hace falta
+        detectarlo, porque ya se sabe cuánto mide y dónde pisa.
+        """
+        tall, w = one.box[3] - one.box[1], rgb.shape[1]
+        apart = lambda p, q: np.abs(p.px[:, :2] - q.px[:, :2]).mean() > 0.12 * tall
+        best = None
+        for dx in (.3, -.3, .5, -.5, .7, -.7, .9, -.9, 1.1, -1.1):
+            x = one.roi[0] + dx * tall
+            if not 0 < x < w:
+                continue
+            p = self.landmarks(rgb, np.array([x, one.roi[1], one.roi[2], 0.0]), 0.3)
+            p = p and self.landmarks(rgb, p.roi, 0.5)
+            if p is None or not 0.75 < (p.box[3] - p.box[1]) / tall < 1.3 or abs(p.box[3] - one.box[3]) > 0.2 * tall:
+                continue
+            if not apart(p, one) or not all(apart(p, q) for q in others):
+                continue
+            p.skin = bare_skin(rgb, p.px)
+            note = p.score * float(p.px[:, 2].mean())
+            if p.skin > min_skin and (best is None or note > best[0]):
+                best = note, p
+        return best and best[1]
+
     def people(self, rgb, max_people=6):
         found = [f for f in self.coarse(rgb) if f[1][[LSH, RSH, LHIP, RHIP], 2].mean() > 0.12]
         if not found:
@@ -125,4 +150,8 @@ class PeopleFinder:
                 if bx[3] - bx[1] > 0.6 * (b[3] - b[1]):
                     more.append((q, kp + (x0, y0, 0), bx + (x0, y0, x0, y0)))
             self._keep(rgb, more, out, max_people)
+        sure = [p for p in out if p.skin > 0.6]
+        if len(sure) == 1:                                           # sigue faltando, o el otro candidato puede ser el árbitro
+            p = self.beside(rgb, sure[0], [q for q in out if q is not sure[0]])
+            out += [p] if p is not None else []
         return out

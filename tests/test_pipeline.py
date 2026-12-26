@@ -286,3 +286,61 @@ def test_video_forecast_never_sees_the_future():
     a, b = forecast(Stub(), reading(False))[0], forecast(Stub(), reading(True))[0]
     np.testing.assert_array_equal(a[:31], b[:31])
     assert np.abs(a[40:] - b[40:]).max() > 0
+
+
+def test_two_people_in_one_frame_are_never_merged():
+    """Dos peleadores que visten casi igual siguen siendo dos si salen juntos."""
+    from rivalcast.pose import group_people
+    rng = np.random.default_rng(0)
+    base = np.ones(40)
+    a, b = base.copy(), base.copy()
+    a[:4] += 1.2
+    b[4:8] += 1.2
+    F = np.stack([v + rng.normal(0, .05, 40) for _ in range(12) for v in (a, b)])
+    F /= np.linalg.norm(F, axis=1, keepdims=True)
+    lab = group_people(F, np.repeat(np.arange(12), 2))
+    assert len(set(lab[::2])) == 1 and len(set(lab[1::2])) == 1 and lab[0] != lab[1]
+
+
+class _Crowd:
+    """Lector de mentira: el árbitro sale siempre y uno de los peleadores, la mitad de las veces."""
+
+    def __init__(self):
+        self.t = -1
+
+    def people(self, rgb):
+        from types import SimpleNamespace
+        self.t += 1
+        out = []
+        for x, skin, color, there in ((100, .85, (200, 40, 40), True), (250, .85, (40, 60, 200), self.t % 2 == 0), (400, .42, (20, 20, 20), True)):
+            if there:
+                px = np.zeros((17, 3), np.float32)
+                px[:, 0], px[:, 1], px[:, 2] = x, np.linspace(40, 220, 17), 1
+                rgb[20:240, x - 40:x + 40] = color
+                out.append(SimpleNamespace(px=px, box=np.array([x - 30, 30, x + 30, 230]), skin=skin))
+        return out
+
+
+def test_scout_does_not_take_the_referee_for_a_fighter():
+    from rivalcast.pose import look_of, scout
+    crowd = _Crowd()
+    (a, b), _ = scout(crowd, [np.full((260, 500, 3), 128, np.uint8) for _ in range(12)], False)
+    crowd.t, img = -1, np.full((260, 500, 3), 128, np.uint8)
+    looks = [look_of(img, p.px) for p in crowd.people(img)]
+    likes = np.array([[float(k @ v) for v in looks] for k in (a, b)])
+    assert set(likes.argmax(1)) == {0, 1}
+
+
+def test_raised_leg_is_read_from_one_frame():
+    from rivalcast.kinematics import raised_leg
+    from rivalcast.schema import LAN, LHIP, LKN, LSH, RAN, RHIP, RKN, RSH
+    px = np.ones((17, 3), np.float32)
+    for k, xy in {LSH: (90, 50), RSH: (110, 50), LHIP: (92, 110), RHIP: (108, 110), LKN: (92, 160), RKN: (108, 160), LAN: (92, 210), RAN: (108, 210)}.items():
+        px[k, :2] = xy
+    rival = px + np.float32([80, 0, 0])
+    assert raised_leg(px, rival) is None
+    kick = px.copy()
+    kick[RKN, :2], kick[RAN, :2] = (150, 100), (195, 90)
+    assert raised_leg(kick, rival) == ("derecha", True, "cuerpo")
+    kick[RAN, :2] = (150, 145)
+    assert raised_leg(kick, rival)[1] is False

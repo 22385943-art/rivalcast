@@ -243,3 +243,30 @@ def build_context(me, opp, dist, same, ev_me, ev_opp, fps, NA=len(ACTIONS)):
             hist[:, who * NA + a] = np.exp(-dt / 0.7)
             hist[:, (2 + who) * NA + a] = np.exp(-dt / 3.0)
     return np.concatenate([base[idx].reshape(T, -1), hist], 1).astype(np.float32)
+
+
+def raised_leg(px, rival=None, min_conf=0.2):
+    """Qué pierna tiene en el aire una persona, vista en un solo fotograma: (pierna, extendida, altura) o None.
+
+    Compara el muslo con el eje de su propio tronco, y la altura del pie con el cuerpo del rival; nada en píxeles.
+    Sirve para vídeos con pocos fotogramas por segundo, donde `detect` no puede seguir el gesto entero.
+    """
+    trunk = px[[LHIP, RHIP], :2].mean(0) - px[[LSH, RSH], :2].mean(0)
+    trunk = trunk / (np.linalg.norm(trunk) + 1e-6)
+    best = None
+    for name, h, k, a in (("izquierda", LHIP, LKN, LAN), ("derecha", RHIP, RKN, RAN)):
+        if min(px[h, 2], px[k, 2]) < min_conf:
+            continue
+        thigh, shin = px[k, :2] - px[h, :2], px[a, :2] - px[k, :2]
+        cos = lambda u, v: float(u @ v / (np.linalg.norm(u) * np.linalg.norm(v) + 1e-6))
+        lift = np.degrees(np.arccos(np.clip(cos(thigh, trunk), -1, 1)))
+        lift = min(lift, np.degrees(np.arccos(np.clip(cos(thigh, np.array([0.0, 1.0])), -1, 1))))    # inclinar el tronco no es levantar la pierna
+        if lift > 50 and (best is None or lift > best[0]):
+            best = lift, name, cos(thigh, shin) > 0.7, min(px[a, 1], px[k, 1]) if px[a, 2] > min_conf else px[k, 1]
+    if best is None:
+        return None
+    level = None
+    if rival is not None:
+        sh, hip = rival[[LSH, RSH], 1].mean(), rival[[LHIP, RHIP], 1].mean()
+        level = "cabeza" if best[3] < sh - 0.1 * (hip - sh) else "cuerpo" if best[3] < hip + 0.15 * (hip - sh) else "pierna"
+    return best[1], best[2], level

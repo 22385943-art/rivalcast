@@ -3,19 +3,20 @@ import cv2
 import numpy as np
 
 from .people import PeopleFinder
-from .schema import LAN, LHIP, LKN, LSH, RAN, RHIP, RKN, RSH, Tape
+from .schema import LAN, LEL, LHIP, LKN, LSH, LWR, RAN, REL, RHIP, RKN, RSH, RWR, Tape
 
 REDETECT = 12             # cada cuántos fotogramas se vuelve a mirar la imagen entera
 
 
 def look_of(rgb, px):
-    """Cómo va vestido, por partes: torso, pantalón y espinillas. Solo píxeles del cuerpo, sin fondo."""
+    """Cómo va vestido, por partes: torso, pantalón, espinillas y guantes. Solo píxeles del cuerpo, sin fondo."""
     sh, hips, knees, ank = (px[list(j), :2] for j in ((LSH, RSH), (LHIP, RHIP), (LKN, RKN), (LAN, RAN)))
     r = max(1, int(0.06 * np.linalg.norm(sh.mean(0) - hips.mean(0))))
     mid = lambda p, q, k: p * (1 - k) + q * k
     parts = [[mid(sh.mean(0), hips.mean(0), k) + (sh[1] - sh[0]) * w for k in (.2, .4, .6, .8) for w in (-.2, 0, .2)],
              [mid(hips[j], knees[j], k) for j in (0, 1) for k in (0, .12, .25, .37, .5)],
-             [mid(knees[j], ank[j], k) for j in (0, 1) for k in (.15, .35, .55, .75)]]
+             [mid(knees[j], ank[j], k) for j in (0, 1) for k in (.15, .35, .55, .75)],
+             [mid(px[e, :2], px[w, :2], k) for e, w in ((LEL, LWR), (REL, RWR)) for k in (1.05, 1.25, 1.45)]]
     out = []
     for pts in parts:
         got = []
@@ -26,15 +27,40 @@ def look_of(rgb, px):
         if not got:
             out.append(np.full(300, 1 / np.sqrt(300), np.float32))         # parte fuera de cuadro: no opina
             continue
-        lab = cv2.cvtColor(np.concatenate(got)[None], cv2.COLOR_RGB2LAB)
+        lab = np.clip(cv2.cvtColor(np.concatenate(got)[None], cv2.COLOR_RGB2LAB), (0, 96, 88), (255, 175, 187)).astype(np.uint8)   # un guante muy vivo cuenta en el borde
         h = cv2.calcHist([lab], [0, 1, 2], None, [6, 10, 5], [0, 256, 96, 176, 88, 188]).ravel()
         h = cv2.GaussianBlur(h.reshape(6, 50), (1, 3), 0.7).ravel() + 1e-4  # tolera cambios de luz
         out.append(np.sqrt(h / h.sum()))
-    return np.concatenate(out).astype(np.float32) / np.sqrt(3)
+    return np.concatenate(out).astype(np.float32) / np.sqrt(len(parts))
 
 
 def _height(p):
     return p.box[3] - p.box[1]
+
+
+def group_people(F, frame, limit=0.36):
+    """Junta las apariciones de la misma persona por su aspecto. Dos personas de un mismo fotograma nunca son la misma.
+
+    `F`: (N, D) aspecto normalizado. Devuelve la etiqueta de cada aparición.
+    """
+    n = len(F)
+    D = 1 - F @ F.T
+    D[frame[:, None] == frame[None]] = np.inf
+    size, lab = np.ones(n), np.arange(n)
+    while True:
+        i, j = np.unravel_index(D.argmin(), D.shape)
+        if not D[i, j] < limit:
+            return np.unique(lab, return_inverse=True)[1]
+        D[i] = D[:, i] = (size[i] * D[i] + size[j] * D[j]) / (size[i] + size[j])      # distancia media; infinito si comparten fotograma
+        D[j] = D[:, j] = np.inf
+        D[i, i] = np.inf
+        size[i] += size[j]
+        lab[lab == j] = i
+
+
+def fighter_like(skin):
+    """De 0 a 1, cuánto se parece a un peleador por la piel que enseña. Un árbitro da unas décimas por cuerdas y reflejos."""
+    return float(np.clip((skin - 0.3) / 0.4, 0, 1))
 
 
 def scout(pose, samples, verbose=True):
@@ -43,33 +69,30 @@ def scout(pose, samples, verbose=True):
     Agrupa a las personas grandes por su aspecto. Los peleadores son los dos grupos que más piel enseñan y que
     salen juntos; el resto (árbitro, esquinas) se guarda para no confundirlos. Devuelve (los dos, los otros) o None.
     """
-    from sklearn.cluster import AgglomerativeClustering
     seen = []
     for k, rgb in enumerate(samples):
         ps = pose.people(rgb)
         big = max(map(_height, ps), default=1)
-        seen += [(k, p.skin, look_of(rgb, p.px)) for p in ps if _height(p) > 0.75 * big]
+        seen += [(k, p.skin, look_of(rgb, p.px)) for p in ps if _height(p) > 0.65 * big]
     if len(seen) < 6:
         return None
-    F = np.stack([s[2] for s in seen])
-    lab = AgglomerativeClustering(None, metric="precomputed", linkage="average", distance_threshold=0.36).fit_predict(
-        np.clip(1 - F @ F.T, 0, None))
+    F, frame = np.stack([s[2] for s in seen]), np.array([s[0] for s in seen])
+    lab = group_people(F, frame)
     groups = []
     for c in set(lab):
         idx = np.flatnonzero(lab == c)
         mean = F[idx].mean(0)
-        groups.append(dict(look=mean / np.linalg.norm(mean), n=len(idx), skin=float(np.median([seen[i][1] for i in idx])),
-                           at={seen[i][0] for i in idx}))
+        groups.append(dict(look=mean / np.linalg.norm(mean), n=len(idx), skin=float(np.median([seen[i][1] for i in idx])), at=set(frame[idx])))
     best = None
     for i, a in enumerate(groups):
         for b in groups[i + 1:]:
             together = len(a["at"] & b["at"])
-            score = min(a["skin"], b["skin"], 0.7) * np.sqrt(a["n"] * b["n"]) * (1 + together)
-            if together and min(a["skin"], b["skin"]) > 0.35 and (best is None or score > best[0]):
+            score = fighter_like(a["skin"]) * fighter_like(b["skin"]) * np.sqrt(a["n"] * b["n"]) * (0.3 + together / min(a["n"], b["n"]))
+            if together and score > 0 and (best is None or score > best[0]):
                 best = (score, a, b)
     if best is None:
         return None
-    others = [g["look"] for g in groups if g is not best[1] and g is not best[2]]
+    others = [g["look"] for g in groups if g is not best[1] and g is not best[2] and (g["n"] > 1 or fighter_like(g["skin"]) < 0.3)]
     if verbose:
         print(f"Peleadores reconocidos: {best[1]['n']} y {best[2]['n']} apariciones en {len(samples)} fotogramas; "
               f"parecido entre ellos {float(best[1]['look'] @ best[2]['look']):.2f}")
@@ -99,7 +122,7 @@ class PairTracker:
         bare = [p for p in people if p.skin > 0.38] or people
         big = max((_height(p) for p in bare), default=1)
         ground = max((p.box[3] for p in bare), default=0)
-        cost = np.full((2, len(people) + 2), 0.85)                    # columnas extra: no se le ve
+        cost = np.full((2, len(people) + 2), 0.75)                    # columnas extra: no se le ve
         for i in (0, 1):
             for j, p in enumerate(people):
                 like = float(self.look[i] @ feats[j])
@@ -127,7 +150,11 @@ class PairTracker:
             if old is not None:
                 p = self.pose.landmarks(rgb, old.roi)
                 # si de golpe parece otra persona o cambia de tamaño, se vuelve a buscar
-                ok = p is not None and look_of(rgb, p.px) @ self.look[i] > 0.45 and 0.6 < _height(p) / max(_height(old), 1) < 1.6
+                ok = p is not None and 0.6 < _height(p) / max(_height(old), 1) < 1.6
+                if ok:
+                    f = look_of(rgb, p.px)
+                    like = f @ self.look[i]
+                    ok = like > 0.45 and like > max((o @ f for o in self.others), default=0) - 0.12     # no se ha ido al árbitro
                 self.now[i] = p if ok else None
         a, b = self.now
         merged = a is not None and b is not None and np.abs(a.px[:, :2] - b.px[:, :2]).mean() < 0.10 * _height(a)
