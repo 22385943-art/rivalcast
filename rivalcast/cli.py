@@ -1,6 +1,6 @@
 """Analiza peleas reales y escribe el vídeo con la probabilidad de cada técnica, fotograma a fotograma.
 
-  python -m rivalcast fetch    mma-2012-4
+  python -m rivalcast fetch    boxeo-2011-141
   python -m rivalcast read     pelea.mp4 --left gaethje --right pimblett --order 20260124 --rounds 10:00-15:00,16:00-21:00
   python -m rivalcast train    tapes
   python -m rivalcast report   tapes --fighter gaethje
@@ -8,6 +8,8 @@
   python -m rivalcast style    scrape_ufc_stats --fighter "Justin Gaethje" --rival "Paddy Pimblett"
   python -m rivalcast court    TrackID3x3 --out baloncesto.mp4
   python -m rivalcast strikes  StrikeMetrics
+  python -m rivalcast watch    videos/20120430_boxeo-2012-132.mp4
+  python -m rivalcast punches  rounds --since 20120401
   python -m rivalcast selftest
 """
 import argparse
@@ -94,6 +96,13 @@ def main():
     c.add_argument("--check", action="store_true", help="error de la lectura del vídeo frente a las posiciones medidas")
     k = sub.add_parser("strikes", help="anticipar puños y patadas: examen en peleas profesionales reales no estudiadas")
     k.add_argument("folder", help="copia local de github.com/sswhitehat/StrikeMetrics---Kickboxing-AI-Tool")
+    w = sub.add_parser("watch", help="lee un programa de boxeo entero: encuentra los asaltos y sigue a los dos, sin ayuda")
+    w.add_argument("video"), w.add_argument("--out", default="rounds")
+    u = sub.add_parser("punches", help="qué mano va a salir: examen en combates posteriores, o el vídeo con --video")
+    u.add_argument("folder", help="carpeta de `watch`"), u.add_argument("--since", default="20120401", help="aprende de lo anterior a esta fecha")
+    u.add_argument("--video"), u.add_argument("--bout", help="por ejemplo 20120430_boxeo-2012-132_2"), u.add_argument("--round", type=int, default=0)
+    u.add_argument("--start", help="minuto del vídeo"), u.add_argument("--end"), u.add_argument("--out", default="golpes.mp4")
+    u.add_argument("--credit", default="")
     s = sub.add_parser("selftest", help="comprueba el motor con peleas sintéticas (tarda unos minutos)")
     s.add_argument("--seed", type=int, default=11)
     a = ap.parse_args()
@@ -136,6 +145,25 @@ def main():
             for k, (m, lo, hi) in r["mejora"].items():
                 print(f"  error {m:.1f}% menor que '{k}' ({lo:.1f} a {hi:.1f})")
             print(f"  entre un momento con golpe y otro sin él, acierta cuál es el {100 * r['orden_golpe']:.0f}% de las veces")
+    elif a.cmd == "watch":
+        from .broadcast import read_video
+        read_video(a.video, a.out)
+    elif a.cmd == "punches":
+        from .punches import OWN, PunchModel, exam, load_bouts
+        bouts = load_bouts(a.folder)
+        old, new = ([b for k, b in bouts.items() if (k < a.since) == past] for past in (True, False))
+        if not old or not new:
+            raise SystemExit(f"Hacen falta combates anteriores y posteriores a {a.since}")
+        model = PunchModel().fit([r for b in old for r in b], own=OWN)
+        if a.video:
+            from .punch_video import from_bout
+            from_bout(model, bouts[a.bout], a.round, a.video, a.out, clock(a.start), clock(a.end), a.credit)
+            print(f"Vídeo en {a.out}")
+        else:
+            for what, own, history in (("lo general", None, False), ("+ lo que lleva de este combate", OWN, False), ("+ sus combates anteriores", OWN, True)):
+                e = exam(model, new, own, history)
+                print(f"{what:<32}error {e['mejora']:.1f}% menor que con la media ({e['entre'][0]:.1f} a {e['entre'][1]:.1f}), orden {100 * e['orden']:.0f}%, "
+                      f"{e['golpes']} golpes, {e['n']} momentos")
     elif a.cmd == "fetch":
         from .sources import CATALOG, fetch
         if a.name in CATALOG:

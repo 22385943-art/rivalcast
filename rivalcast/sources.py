@@ -13,19 +13,15 @@ DVIDS = "https://www.dvidshub.net"
 FILES = "https://d34w7g4gy10iej.cloudfront.net"      # donde DVIDS guarda los vídeos que reproduce su web
 # nombre: (vídeo, fecha, disciplina, minutos, combates en orden: categoría, uno, otro). None = la ficha no lo dice
 CATALOG = {
-    "mma-2012-3": (150422, 20120728, "mma", 95, [("Peso pesado, 3.er puesto", "kincaid", "smith"), ("Gallo, final", "stebbins", "mejil"),
-                                             ("Mosca, final", "haggerty", "mercado"), ("Ligero, final", "lees", "garrison"), ("Wélter, final", None, None)]),
-    "mma-2012-4": (150423, 20120728, "mma", 54, [("Medio, final", "fairbairn", "anderson"), ("Crucero, final", "richardson", "midgett"),
-                                             ("Semipesado, final", "williams", "stelly"), ("Pesado, final", "reyes", "freeman")]),
     "mma-2024-1": (919126, 20240413, "mma", 118, []),
     "boxeo-2010-165": (154162, 20100812, "boxing", 26, [("165 libras", "russell", "fischer"), ("165 libras", None, "johnson")]),
     "boxeo-2011-114": (154063, 20110430, "boxing", 51, [("114 libras", "franklin", "diaz"), ("123 libras", "jean-baptiste", "lopez")]),
-    "boxeo-2011-132": (154060, 20110430, "boxing", 48, [("132 libras", "roque", "williams-k")]),
+    "boxeo-2011-132": (154060, 20110430, "boxing", 48, [("132 libras", "roque", "williams-k"), ("132 libras", "roque", "ramirez")]),
     "boxeo-2011-141": (152193, 20110507, "boxing", 49, [("141 libras", "lara", "herring"), ("154 libras", "logan", "whitaker")]),
     "boxeo-2011-201": (152127, 20110603, "boxing", 55, [("201 libras", "blackwell", "watford"), ("201 libras", "brinson", "sedgeman")]),
-    "boxeo-2012-141": (151565, 20120309, "boxing", 56, [("141 libras", "hassan", "philpot"), ("141 libras", "herring", "ramos")]),
-    "boxeo-2012-165": (151538, 20120323, "boxing", 53, [("165 libras", "magallanes", "logan"), ("165 libras", "silva", "moore")]),
-    "boxeo-2012-132": (151471, 20120430, "boxing", 55, [("132 libras", "ramirez", "southichack"), ("132 libras", "davies", "roque")]),
+    "boxeo-2012-141": (151565, 20120309, "boxing", 56, [("141 libras", "hassan", "philpot"), ("141 libras", "herring", "ramos"), ("141 libras, final", "hassan", "herring")]),
+    "boxeo-2012-165": (151538, 20120323, "boxing", 53, [("165 libras", "magallanes", "logan"), ("165 libras", "silva", "moore"), ("165 libras, final", "magallanes", "moore")]),
+    "boxeo-2012-132": (151471, 20120430, "boxing", 55, [("132 libras", "ramirez", "southichack"), ("132 libras", "davies", "roque"), ("132 libras, final", "ramirez", "roque")]),
 }
 
 

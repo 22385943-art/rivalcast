@@ -16,3 +16,7 @@ Datos que usa la parte de baloncesto (`court.py`, `court_video.py`), tampoco inc
 Datos que usan `skeletons.py` y `strikes.py`, tampoco incluidos en el repositorio:
 
 - **StrikeMetrics**, de Sean Sippel, Joseph Cherinet y Chris Mostert (https://github.com/sswhitehat/StrikeMetrics---Kickboxing-AI-Tool), licencia MIT. Son coordenadas y anotaciones sacadas de emisiones de ONE Championship y Glory. La licencia es de los autores de los datos, no de las promotoras: antes de un uso comercial hay que revisarlo.
+
+Vídeos que descarga `fetch`, tampoco incluidos en el repositorio:
+
+- **DVIDS** (https://www.dvidshub.net), obra del Gobierno de EE. UU., dominio público. El vídeo que se genera está ampliado y lleva los gráficos encima. La aparición de imágenes del Departamento de Defensa de EE. UU. no implica ni constituye su respaldo. `assets/dvids_names.json` recoge los apellidos que muestran los rótulos de la propia retransmisión.

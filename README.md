@@ -17,12 +17,53 @@ Hace falta `ffmpeg` en el PATH. El detector de pose ya viene en `models/`, no de
 
 ```
 python -m rivalcast fetch             # lista
-python -m rivalcast fetch mma-2012-4  # 4 finales de MMA del ejército de EE. UU.
+python -m rivalcast fetch boxeo-2011-141
 ```
 
-Son 11 vídeos y unas 11 horas de MMA y boxeo, de dominio público (DVIDS), en la versión web de unos 720x406. En boxeo varios púgiles repiten.
-No incluyen a nadie de la UFC: los vídeos de la UFC tienen dueño y no se descargan desde aquí.
-La descarga se ha comprobado hasta encontrar cada archivo, todavía no con un vídeo entero.
+Son 9 programas y unas 8 horas y media de MMA y boxeo, de dominio público (DVIDS), en la versión web. En boxeo varios púgiles repiten de un año a otro.
+No incluyen a nadie de la UFC: los vídeos de la UFC tienen dueño y no se descargan desde aquí. Los nueve se han descargado enteros.
+
+## Boxeo real: qué mano va a salir
+
+```
+python -m rivalcast watch videos/20120430_boxeo-2012-132.mp4   # encuentra los asaltos y sigue a los dos (tarda más de lo que dura)
+python -m rivalcast punches rounds                             # aprende de lo anterior a abril de 2012 y se examina con lo posterior
+python -m rivalcast punches rounds --video videos/20120430_boxeo-2012-132.mp4 --bout 20120430_boxeo-2012-132_2 --round 1 --start 44:10 --end 45:00
+```
+
+`watch` no pide nada: localiza los asaltos, separa los combates, distingue al árbitro porque no lleva las manos en guardia y aprende cómo viste cada uno.
+Para otros vídeos, los nombres van en `rounds/names.json`: `{"vídeo_combate": ["uno", "otro"]}`. Los de DVIDS ya vienen, sacados de los rótulos.
+
+Para cada boxeador, la probabilidad de que lance la mano adelantada o la atrasada entre 0,2 y 1,2 segundos después. Nadie ha etiquetado nada:
+un golpe es una mano que sale hacia el rival y vuelve, y el modelo aprende qué había justo antes.
+
+**Examen.** Aprende de 10 combates (abril de 2011 a marzo de 2012) y se examina con los 3 de abril de 2012: 299 golpes, 10.132 momentos.
+
+| | Error frente a decir siempre la media | Orden |
+|---|---|---|
+| Mirar solo la distancia | 2,2% menor | |
+| Lo que haría cualquiera en esa situación | 5,7% menor (4,2 a 7,2) | 68% |
+| **+ lo que lleva hecho en este combate** | **6,5% menor (4,8 a 8,2)** | **69%** |
+| + sus combates anteriores | 5,9% menor (4,4 a 7,6) | 68% |
+
+"Orden" es la frecuencia con que da más probabilidad a un momento con golpe que a uno sin él; el azar es 50%.
+
+- Los porcentajes se cumplen: cuando dice entre 5% y 10%, pasa el 8% de las veces (n = 3.390); entre 20% y 30%, el 28% (n = 703).
+- Qué mano: acierta el 63% cuando hay golpe. Decir siempre la adelantada acierta el 60%.
+- **Los combates de meses o un año antes no ayudaron.** Tampoco en validación, y por eso están apagados. Son pocos: 15 boxeadores, y 7 repiten.
+
+**¿Encuentra los golpes de verdad?**
+
+- *Los jueces.* En los cuatro combates de 2011 el marcador sube con cada golpe puntuado. Entre 1 y 2,5 segundos antes de un punto, el programa ve golpear a su autor
+  2,8 veces más de lo normal en él (68 puntos). Caza unos 0,4 golpes por punto: se le escapan muchos. Los umbrales se eligieron con esos mismos puntos.
+- *A ojo*, en dos asaltos de 2012 no usados para ajustarlo: 33 de 48 detecciones son golpes claros. El resto son tanteos, manos en guardia o, una vez, el brazo del árbitro.
+
+Límites:
+
+- Los porcentajes hablan de los golpes que el programa detecta, no de todos. Los lanzados desde muy abajo no los ve.
+- Los dos están localizados a la vez entre el 40% y el 86% de cada asalto. El resto no cuenta y en el vídeo sale "Sin localizar".
+- Son aficionados con casco y camiseta de color. En MMA, con el torso desnudo, no se ha medido.
+- La guardia (diestro o zurdo) se toma de todos los asaltos de cada uno, como un dato de ficha.
 
 ## Analizar a un peleador
 
@@ -122,7 +163,7 @@ Se añaden en `schema.py` (catálogo) y `kinematics.py` (`detect`).
 
 ## Límites conocidos
 
-- Las precisiones medidas son sobre peleas sintéticas (`selftest`) . La predicción técnica a técnica de `train` y `video` solo se ha medido en peleas sintéticas. La de puño o patada, en peleas reales (abajo). **Falta medirlo con peleas de la UFC.**
+- La predicción técnica a técnica de `train` y `video` solo se ha medido en peleas sintéticas (`selftest`). La de cada mano en boxeo (arriba) y la de puño o patada (abajo), en peleas reales. **Falta medirlo con peleas de la UFC.**
 
 ### Anticipar puños y patadas en peleas profesionales reales
 
