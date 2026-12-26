@@ -169,13 +169,12 @@ def test_round_times():
     assert parse_rounds("12:30-17:30,1:02:00-1:07:00") == [(750, 1050), (3720, 4020)]
 
 
-def test_download_options_are_parsed():
-    from rivalcast.sources import choose, parse_files
-    row = '<tr><td><a href="/download/videofile/{}">Download</a></td><td>{}</td><td>{} kbps</td><td>{}</td></tr>'
-    html = "<table><tr><th>Download</th></tr>" + "".join(row.format(*r) for r in (
-        (717139, "486x274", 300, "156 MB"), (717151, "720x406", 1500, "619 MB"), (717153, "1280x720", 3000, "1 GB"), (717138, "1280x720", 9219, "4 GB")))
-    files = parse_files(html)
-    assert len(files) == 4 and choose(files)[4].endswith("717153")
+def test_web_video_is_found_only_on_the_official_host():
+    from rivalcast.sources import web_video
+    good = "https://d34w7g4gy10iej.cloudfront.net/video/1207/DOD_1/DOD_1-720x406-800k.mp4"
+    page = """<source src="/video/150423.m3u8" type="application/x-mpegURL" /> <source src="{}" type='video/mp4' />"""
+    assert web_video(page.format(good)) == good
+    assert web_video(page.format("https://otro.example/video.mp4")) is None
 
 
 def test_style_forecast_uses_only_the_past():

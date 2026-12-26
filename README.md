@@ -16,11 +16,13 @@ Hace falta `ffmpeg` en el PATH. El detector de pose ya viene en `models/`, no de
 ## Conseguir peleas reales gratis
 
 ```
-python -m rivalcast fetch                 # lista
-python -m rivalcast fetch army-2012-4     # 4 finales de MMA del ejército de EE. UU., 720p, cerca de 1 GB
+python -m rivalcast fetch             # lista
+python -m rivalcast fetch mma-2012-4  # 4 finales de MMA del ejército de EE. UU.
 ```
 
-Son de dominio público (DVIDS). No incluyen a nadie de la UFC: los vídeos de la UFC tienen dueño y no se descargan desde aquí.
+Son 11 vídeos y unas 11 horas de MMA y boxeo, de dominio público (DVIDS), en la versión web de unos 720x406. En boxeo varios púgiles repiten.
+No incluyen a nadie de la UFC: los vídeos de la UFC tienen dueño y no se descargan desde aquí.
+La descarga se ha comprobado hasta encontrar cada archivo, todavía no con un vídeo entero.
 
 ## Analizar a un peleador
 

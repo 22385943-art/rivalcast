@@ -1,7 +1,8 @@
-"""Peleas reales que cualquiera puede descargar gratis: dominio público de EE. UU., publicadas en DVIDS.
+"""Peleas reales que cualquiera puede ver gratis: dominio público de EE. UU., publicadas en DVIDS.
 
-Son combates con reglas de MMA del campeonato del ejército. Derechos: dominio público, pero sin dar a entender
-que el Departamento respalda el proyecto, y respetando la imagen de las personas (https://www.dvidshub.net/about/copyright).
+MMA del ejército y boxeo entre los cuatro cuerpos, con púgiles que se repiten de un año a otro. Se usa la versión web que
+reproduce la propia ficha; la alta resolución pide cuenta y no se toca. Derechos: dominio público, sin dar a entender que
+el Departamento respalda el proyecto y respetando la imagen de las personas (https://www.dvidshub.net/about/copyright).
 """
 import re
 import shutil
@@ -9,59 +10,52 @@ import urllib.request
 from pathlib import Path
 
 DVIDS = "https://www.dvidshub.net"
-# (vídeo de DVIDS, fecha, minutos, combates en orden: categoría, rojo, azul). None = el catálogo no lo indica
+FILES = "https://d34w7g4gy10iej.cloudfront.net"      # donde DVIDS guarda los vídeos que reproduce su web
+# nombre: (vídeo, fecha, disciplina, minutos, combates en orden: categoría, uno, otro). None = la ficha no lo dice
 CATALOG = {
-    "army-2012-3": (150422, 20120728, 95.5, [("Peso pesado, 3.er puesto", "kincaid", "smith"), ("Gallo, final", "stebbins", "mejil"),
-                                             ("Mosca, final", "haggerty", "mercado"), ("Ligero, final", "lees", "garrison"),
-                                             ("Wélter, final", None, None)]),
-    "army-2012-4": (150423, 20120728, 53.9, [("Medio, final", "fairbairn", "anderson"), ("Crucero, final", "richardson", "midgett"),
+    "mma-2012-3": (150422, 20120728, "mma", 95, [("Peso pesado, 3.er puesto", "kincaid", "smith"), ("Gallo, final", "stebbins", "mejil"),
+                                             ("Mosca, final", "haggerty", "mercado"), ("Ligero, final", "lees", "garrison"), ("Wélter, final", None, None)]),
+    "mma-2012-4": (150423, 20120728, "mma", 54, [("Medio, final", "fairbairn", "anderson"), ("Crucero, final", "richardson", "midgett"),
                                              ("Semipesado, final", "williams", "stelly"), ("Pesado, final", "reyes", "freeman")]),
-    "army-2012-2": (150421, 20120728, None, []),
-    "army-2011-1": (121182, 20110723, 9.5, []),
-    "army-2011-31": (121246, 20110723, 10.4, []),
+    "mma-2024-1": (919126, 20240413, "mma", 118, []),
+    "boxeo-2010-165": (154162, 20100812, "boxing", 26, [("165 libras", "russell", "fischer"), ("165 libras", None, "johnson")]),
+    "boxeo-2011-114": (154063, 20110430, "boxing", 51, [("114 libras", "franklin", "diaz"), ("123 libras", "jean-baptiste", "lopez")]),
+    "boxeo-2011-132": (154060, 20110430, "boxing", 48, [("132 libras", "roque", "williams-k")]),
+    "boxeo-2011-141": (152193, 20110507, "boxing", 49, [("141 libras", "lara", "herring"), ("154 libras", "logan", "whitaker")]),
+    "boxeo-2011-201": (152127, 20110603, "boxing", 55, [("201 libras", "blackwell", "watford"), ("201 libras", "brinson", "sedgeman")]),
+    "boxeo-2012-141": (151565, 20120309, "boxing", 56, [("141 libras", "hassan", "philpot"), ("141 libras", "herring", "ramos")]),
+    "boxeo-2012-165": (151538, 20120323, "boxing", 53, [("165 libras", "magallanes", "logan"), ("165 libras", "silva", "moore")]),
+    "boxeo-2012-132": (151471, 20120430, "boxing", 55, [("132 libras", "ramirez", "southichack"), ("132 libras", "davies", "roque")]),
 }
 
 
-def parse_files(html):
-    """Opciones de descarga de la página de DVIDS: [(ancho, alto, kbps, tamaño, ruta)]."""
-    out = []
-    for row in re.findall(r"<tr[^>]*>(.*?)</tr>", html, re.S | re.I):
-        link = re.search(r"""href=["']([^"']*/download/videofile/\d+)["']""", row)
-        txt = re.sub(r"<[^>]+>", " ", row)
-        dim, rate, size = re.search(r"(\d{3,4})\s*x\s*(\d{3,4})", txt), re.search(r"(\d+)\s*kbps", txt), re.search(r"[\d.]+\s*[MG]B", txt)
-        if link and dim and rate:
-            out.append((int(dim[1]), int(dim[2]), int(rate[1]), size[0] if size else "?", link[1]))
-    return out
+def web_video(html):
+    """Dirección del vídeo que reproduce la ficha, o None."""
+    m = re.search(rf"""<source\s+src=["']({re.escape(FILES)}/[\w./-]+\.mp4)["']""", html)
+    return m and m[1]
 
 
-def choose(files, max_kbps=3500):
-    """La mayor resolución sin pasarse de peso: para leer la pose no hace falta el máster."""
-    ok = [f for f in files if f[2] <= max_kbps] or files
-    return max(ok, key=lambda f: (f[1], f[2]))
-
-
-def _open(path):
-    url = path if path.startswith("http") else DVIDS + path
-    if not re.match(r"https://([\w-]+\.)*dvidshub\.net/", url):
+def _open(url):
+    if not url.startswith((DVIDS + "/", FILES + "/")):
         raise SystemExit(f"Dirección inesperada: {url}")
     return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "rivalcast"}), timeout=60)
 
 
 def fetch(name, folder="videos"):
-    vid, date, minutes, bouts = CATALOG[name]
-    with _open(f"/download/popup/{vid}") as r:
-        files = parse_files(r.read().decode("utf-8", "replace"))
-    if not files:
-        raise SystemExit(f"No encuentro la descarga. Hazla a mano desde {DVIDS}/video/{vid}")
-    w, h, rate, size, path = choose(files)
+    vid, date, _, _, bouts = CATALOG[name]
+    page = f"{DVIDS}/video/{vid}"
+    with _open(page) as r:
+        url = web_video(r.read().decode("utf-8", "replace"))
+    if not url:
+        raise SystemExit(f"La ficha no enseña ningún vídeo: {page}")
     out = Path(folder) / f"{date}_{name}.mp4"
     out.parent.mkdir(exist_ok=True)
-    print(f"Descargando {name}: {w}x{h}, unos {size}")
     part = out.with_suffix(".part")
-    with _open(path) as r, open(part, "wb") as f:
+    with _open(url) as r, open(part, "wb") as f:
+        print(f"Descargando {name}, {int(r.headers.get('content-length') or 0) / 1e6:.0f} MB")
         shutil.copyfileobj(r, f, 1 << 20)
     part.replace(out)
     print(f"Guardado en {out}")
-    for k, (what, red, blue) in enumerate(bouts, 1):
-        print(f"  {k}. {what}" + (f": {red} (rojo) contra {blue} (azul)" if red else ""))
+    for k, (what, one, other) in enumerate(bouts, 1):
+        print(f"  {k}. {what}" + (f": {one or '?'} contra {other or '?'}" if one or other else ""))
     return out

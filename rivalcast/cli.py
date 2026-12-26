@@ -1,6 +1,6 @@
 """Analiza peleas reales y escribe el vídeo con la probabilidad de cada técnica, fotograma a fotograma.
 
-  python -m rivalcast fetch    army-2012-4
+  python -m rivalcast fetch    mma-2012-4
   python -m rivalcast read     pelea.mp4 --left gaethje --right pimblett --order 20260124 --rounds 10:00-15:00,16:00-21:00
   python -m rivalcast train    tapes
   python -m rivalcast report   tapes --fighter gaethje
@@ -141,8 +141,8 @@ def main():
         if a.name in CATALOG:
             fetch(a.name, a.out)
         else:
-            for k, (vid, date, minutes, bouts) in CATALOG.items():
-                print(f"{k:<14}{f'{minutes:.0f} min' if minutes else '':>8}  {len(bouts) or '?'} combates  https://www.dvidshub.net/video/{vid}")
+            for k, (vid, date, what, minutes, bouts) in CATALOG.items():
+                print(f"{k:<16}{minutes:>4} min  {len(bouts) or '?'} combates  https://www.dvidshub.net/video/{vid}")
     elif a.cmd == "read":
         from .pose import extract
         Path(a.out).mkdir(exist_ok=True)
