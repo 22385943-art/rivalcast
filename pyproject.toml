@@ -1,0 +1,19 @@
+[project]
+name = "rivalcast"
+version = "0.3.0"
+description = "Probabilidad en vivo de cada técnica sobre vídeo real de peleas, sin etiquetado manual"
+requires-python = ">=3.10"
+dependencies = ["numpy", "scipy", "scikit-learn", "opencv-python", "pillow", "ai-edge-litert", "onnxruntime"]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[build-system]
+requires = ["setuptools"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["rivalcast"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]

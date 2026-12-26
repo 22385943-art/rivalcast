@@ -1,0 +1,155 @@
+"""Analiza peleas reales y escribe el vídeo con la probabilidad de cada técnica, fotograma a fotograma.
+
+  python -m rivalcast fetch    army-2012-4
+  python -m rivalcast read     pelea.mp4 --left gaethje --right pimblett --order 20260124 --rounds 10:00-15:00,16:00-21:00
+  python -m rivalcast train    tapes
+  python -m rivalcast report   tapes --fighter gaethje
+  python -m rivalcast video    pelea.mp4 --tape tapes/20260124_pelea.npz --tapes tapes --fighter gaethje --start 5:00 --end 7:00
+  python -m rivalcast selftest
+"""
+import argparse
+import json
+from pathlib import Path
+
+import numpy as np
+
+from .kinematics import COMBAT, Moments
+from .model import RivalModel, describe, discover_patterns
+from .schema import RULES, Tape, load_folder
+
+
+def chunks(tapes, minutes, sport=COMBAT):
+    """Trocea las peleas en asaltos, en orden. Permite aprender cuando hay pocas."""
+    out = []
+    for t in tapes:
+        total = len(t.px) / t.fps
+        for a in np.arange(0, total - 45, minutes * 60):
+            out.append(Moments(t.cut(a, min(a + minutes * 60, total)), sport))
+    return out
+
+
+def scorecard(model, test, seed=0):
+    """Nota en tape no visto, con margen de error por remuestreo de trozos enteros."""
+    per = [model.evaluate([m])[0] for m in test]
+    M = {k: np.stack([p[k] for p in per]) for k in per[0]}
+    gain = (M["frecuencia_habitual"] - M["mezcla"]).mean(1)
+    idx = np.random.default_rng(seed).integers(0, len(gain), (2000, len(gain)))
+    lo, hi = np.quantile(gain[idx].mean(1), [.025, .975])
+    b = M["frecuencia_habitual"].mean()
+    return dict(perdida={k: round(float(v.mean()), 4) for k, v in M.items()},
+                mejora_por_familia_pct={model.sport.families[a]: round(float(100 * (1 - M["mezcla"][:, a].mean() / M["frecuencia_habitual"][:, a].mean())), 2)
+                                        for a in range(model.sport.n)},
+                mejora_pct=round(float(100 * gain.mean() / b), 2), ic95=[round(float(100 * v / b), 2) for v in (lo, hi)],
+                variantes=model.evaluate_variants(test))
+
+
+def print_report(model, ms, fid):
+    mine = [(m, i) for m in ms for i in (0, 1) if m.fighters[i] == fid]
+    if not mine:
+        raise SystemExit(f"No hay tape de {fid}")
+    minutes = sum(m.T / m.fps for m, _ in mine) / 60
+    print(f"\n{fid}: {minutes:.0f} min leídos. Pelean parecido: {', '.join(f for f, _ in model.similar_to(fid)) or 'nadie aún'}\n")
+    count, VARIANTS, FAMILIES = {}, model.sport.variants, model.sport.families
+    for m, i in mine:
+        for _, _, a, v in m.events[i]:
+            count[a, v] = count.get((a, v), 0) + 1
+    total = sum(count.values())
+    for (a, v), n in sorted(count.items(), key=lambda x: -x[1]):
+        print(f"  {VARIANTS[a][v][1]:<30}{n:>5}  {100 * n / total:4.0f}%   {n / minutes:.1f} por minuto")
+    print("\nHábitos (margen del 99%):")
+    for d in discover_patterns([m for m, _ in mine], fid)[:10] or []:
+        print(f"  {describe(d['cond'], model.sport)}: {FAMILIES[d['action']].lower()} el {100 * d['p']:.0f}% ({100 * d['low']:.0f}-{100 * d['high']:.0f}), "
+              f"normal {100 * d['base']:.0f}%, visto {d['n']} veces; sobre todo {VARIANTS[d['action']][d['variant']][1].lower()} ({100 * d['variant_share']:.0f}%)")
+
+
+def main():
+    from .pose import parse_rounds
+    ap = argparse.ArgumentParser(prog="rivalcast", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    f = sub.add_parser("fetch", help="descarga peleas reales de dominio público")
+    f.add_argument("name", nargs="?", help="sin nombre, enseña la lista"), f.add_argument("--out", default="videos")
+    e = sub.add_parser("read", help="vídeo real -> pose 3D de los dos peleadores")
+    e.add_argument("video"), e.add_argument("--left", required=True, help="quien está a la izquierda al empezar el primer asalto")
+    e.add_argument("--right", required=True), e.add_argument("--order", type=int, required=True, help="fecha: 20260124")
+    e.add_argument("--rounds", help="tiempos de los asaltos en el vídeo: 10:00-15:00,16:00-21:00")
+    e.add_argument("--discipline", default="mma", help=f"{', '.join(RULES)}, u otro deporte (con train --auto)")
+    e.add_argument("--out", default="tapes"), e.add_argument("--quality", choices=["heavy", "full"], default="heavy")
+    t = sub.add_parser("train", help="aprende de todas las peleas leídas")
+    t.add_argument("tapes"), t.add_argument("--model", default="model.pkl"), t.add_argument("--round-minutes", type=float, default=5)
+    t.add_argument("--auto", action="store_true", help="descubre los movimientos solo; vale para cualquier deporte de uno contra uno")
+    r = sub.add_parser("report", help="qué hace un peleador, técnica a técnica")
+    r.add_argument("tapes"), r.add_argument("--fighter", required=True), r.add_argument("--model", default="model.pkl")
+    v = sub.add_parser("video", help="la pelea original con los porcentajes encima")
+    v.add_argument("video"), v.add_argument("--tape", required=True), v.add_argument("--tapes", required=True)
+    v.add_argument("--fighter", required=True), v.add_argument("--name"), v.add_argument("--model", default="model.pkl")
+    v.add_argument("--start", default="0:00", help="minuto de pelea leída, sin contar descansos"), v.add_argument("--end")
+    v.add_argument("--out", default="analisis.mp4")
+    s = sub.add_parser("selftest", help="comprueba el motor con peleas sintéticas (tarda unos minutos)")
+    s.add_argument("--seed", type=int, default=11)
+    a = ap.parse_args()
+    clock = lambda x: parse_rounds(f"{x}-{x}")[0][0]
+
+    if a.cmd == "fetch":
+        from .sources import CATALOG, fetch
+        if a.name in CATALOG:
+            fetch(a.name, a.out)
+        else:
+            for k, (vid, date, minutes, bouts) in CATALOG.items():
+                print(f"{k:<14}{f'{minutes:.0f} min' if minutes else '':>8}  {len(bouts) or '?'} combates  https://www.dvidshub.net/video/{vid}")
+    elif a.cmd == "read":
+        from .pose import extract
+        Path(a.out).mkdir(exist_ok=True)
+        path = Path(a.out) / f"{a.order}_{Path(a.video).stem}.npz"
+        extract(a.video, (a.left, a.right), a.order, parse_rounds(a.rounds) if a.rounds else None, a.quality, discipline=a.discipline).save(path)
+        print(f"Guardado en {path}")
+    elif a.cmd == "train":
+        tapes, sport = load_folder(a.tapes), COMBAT
+        if a.auto:
+            from .vocab import Vocabulary
+            sport = Vocabulary().fit(tapes[:max(1, int(len(tapes) * .7))]).sport()
+        ms = chunks(tapes, a.round_minutes, sport)
+        if len(ms) < 3:
+            raise SystemExit(f"Solo hay {len(ms)} asalto(s) leídos. Hacen falta 3 para aprender, ajustar y examinar")
+        n = max(1, round(len(ms) * 0.15))
+        tr, va, te = ms[:-2 * n], ms[-2 * n:-n], ms[-n:]
+        model = RivalModel().fit(tr, va)
+        model.learn_fighters(tr + va)
+        print(json.dumps(scorecard(model, te), indent=2, ensure_ascii=False))
+        model.learn_fighters(ms)
+        model.save(a.model)
+    elif a.cmd == "report":
+        model = RivalModel.load(a.model)
+        print_report(model, [Moments(x, model.sport) for x in load_folder(a.tapes)], a.fighter)
+    elif a.cmd == "video":
+        from .people import PeopleFinder
+        from .render import render
+        model, tape, t0 = RivalModel.load(a.model), Tape.load(a.tape), clock(a.start)
+        past = [x for x in load_folder(a.tapes) if x.order < tape.order]
+        if t0 > 60:
+            past.append(tape.cut(0, t0))                      # de la propia pelea, solo lo anterior a lo que se muestra
+        past = [Moments(x, model.sport) for x in past]
+        if not any(a.fighter in m.fighters for m in past):
+            raise SystemExit("No hay nada de este peleador antes de ese momento. Lee una pelea anterior o empieza más tarde (--start)")
+        m = Moments(tape, model.sport)
+        model.learn_fighters(past)
+        render(m, m.fighters.index(a.fighter), model, discover_patterns(past, a.fighter), a.video, a.out, t0,
+               clock(a.end) if a.end else None, a.name or a.fighter.replace("_", " ").title(), PeopleFinder("heavy"))
+        print(f"Vídeo en {a.out}")
+    else:
+        selftest(a.seed)
+
+
+def selftest(seed):
+    from .simulate import make_league
+    print("72 peleas sintéticas filmadas desde ángulos variables. Los resultados miden el código, no a peleadores reales.")
+    roster, league = make_league(seed=seed)
+    ms, rd = [Moments(x[1]) for x in league], [x[0] for x in league]
+    tr, va, te = ([m for m, q in zip(ms, rd) if f(q)] for f in (lambda q: q < 4, lambda q: q == 4, lambda q: q == 5))
+    model = RivalModel().fit(tr, va)
+    model.learn_fighters(tr + va)
+    print(json.dumps(scorecard(model, te), indent=2, ensure_ascii=False))
+    print_report(model, tr + va, roster[0]["id"])
+
+
+if __name__ == "__main__":
+    main()

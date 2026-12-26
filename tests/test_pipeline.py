@@ -1,0 +1,178 @@
+import cv2
+import numpy as np
+import pytest
+
+from rivalcast.kinematics import DETECT_DELAY, Moments, build_context
+from rivalcast.model import RivalModel
+from rivalcast.pose import PairTracker, extract, parse_rounds
+from rivalcast.schema import Tape
+from rivalcast.simulate import FPS, make_league, make_roster, simulate
+
+
+def accuracy(azimuth):
+    r = make_roster(8, np.random.default_rng(2))
+    n = fam = var = det_n = 0
+    for a in range(0, 8, 2):
+        tape, ev = simulate(r[a], r[a + 1], 150, a, 70 + a, azimuth=azimuth)
+        m = Moments(tape)
+        for i in (0, 1):
+            det = [(o / FPS, k, v) for o, _, k, v in m.events[i]]
+            det_n += len(det)
+            for t0, k, v in ev[i]:
+                n += 1
+                near = [d for d in det if abs(d[0] - t0) < 0.35 and d[1] == k]
+                fam += bool(near)
+                var += any(d[2] == v for d in near)
+    return fam / n, var / n, fam / det_n
+
+
+@pytest.mark.parametrize("azimuth,family,variant", [(90, .94, .90), (60, .84, .80), (120, .84, .80), (35, .78, .68)])
+def test_techniques_are_named_from_any_camera_angle(azimuth, family, variant):
+    f, v, precision = accuracy(azimuth)
+    assert f > family and v > variant and precision > 0.7
+
+
+def test_context_never_sees_the_future():
+    r = make_roster(2, np.random.default_rng(1))
+    m = Moments(simulate(r[0], r[1], 60, 0, 3)[0])
+    cut, delay = 900, int(round(DETECT_DELAY * FPS))
+    me, opp, dist, same = m.ordered(0).copy(), m.ordered(1).copy(), m.dist.copy(), m.stance[:, 0] == m.stance[:, 1]
+    for x in (me, opp, dist):
+        x[cut + 1:] = 9.0
+    past = [[e for e in evs if e[1] + delay <= cut] for evs in m.events]
+    np.testing.assert_allclose(m.X(0)[:cut + 1], build_context(me, opp, dist, same, *past, m.fps)[:cut + 1], atol=1e-6)
+
+
+def test_probabilities_are_coherent_and_own_tape_gains_weight():
+    ms = [Moments(x[1]) for x in make_league(8, 5, 150, seed=3)[1]]
+    tr, va, te = ms[:12], ms[12:16], ms[16:]
+    model = RivalModel().fit(tr, va, verbose=False)
+    f = te[0].fighters[0]
+    others, mine = [m for m in tr if f not in m.fighters], [m for m in tr if f in m.fighters]
+    w = []
+    for n in (1, 3):
+        model.learn_fighters(others + mine[:n])
+        fr = te[0].valid(30)
+        P, own = model.predict(te[0], 0, fr)
+        assert ((P >= 0) & (P <= 1)).all() and ((own > -1e-9) & (own < 1 + 1e-9)).all()
+        for q in model.predict_variants(te[0], 0, fr):
+            np.testing.assert_allclose(q.sum(1), 1, atol=1e-6)
+        w.append(own.mean())
+    assert w[1] > w[0]
+
+
+def test_unreadable_frames_are_excluded(tmp_path):
+    r = make_roster(2, np.random.default_rng(1))
+    tape = simulate(r[0], r[1], 60, 0, 3)[0]
+    tape.px[300:360, 1, :, 2] = 0
+    tape.cuts = (900,)
+    tape.save(tmp_path / "t.npz")
+    m = Moments(Tape.load(tmp_path / "t.npz"))
+    v = m.valid(1)
+    assert not ((v >= 300) & (v < 360)).any() and not ((v >= 897) & (v < 900 + 1.6 * FPS)).any()
+    assert np.isfinite(m.X(0)).all()
+
+
+class ScriptedPose:
+    """Sustituye a la red: devuelve a los peleadores desordenados y con un árbitro en medio."""
+
+    def __init__(self, tape):
+        self.t, self.k, self.rng = tape, -1, np.random.default_rng(0)
+
+    def _person(self, px, m, tag):
+        from rivalcast.blaze import Person
+        p = Person(px.astype(np.float32), m, 1.0, (tag,), None, np.r_[px[:, :2].min(0), px[:, :2].max(0)])
+        return p
+
+    def landmarks(self, rgb, roi):
+        i = roi[0]
+        return self._person(self.t.px[self.k, i], self.t.m[self.k, i], i) if i < 2 else self._ref()
+
+    def _ref(self):
+        px = self.t.px[self.k, 0].copy()
+        px[:, :2] = px[:, :2] * 0.8 + (350, 60)
+        return self._person(px, self.t.m[self.k, 0], 2)
+
+    def people(self, rgb):
+        out = [self._person(self.t.px[self.k, i], self.t.m[self.k, i], i) for i in (0, 1)] + [self._ref()]
+        return [out[j] for j in self.rng.permutation(3)]
+
+
+def test_reader_keeps_identities_across_cuts(tmp_path):
+    r = make_roster(2, np.random.default_rng(1))
+    tape = simulate(r[0], r[1], 8, 0, 3, noise=0.2, azimuth=90)[0]
+    tape.px[..., 2] = .9
+    pose, path = ScriptedPose(tape), str(tmp_path / "v.mp4")
+    vw = cv2.VideoWriter(path, cv2.VideoWriter_fourcc(*"mp4v"), FPS, (1920, 1080))
+    for t in range(240):
+        img = np.full((1080, 1920, 3), 190 if t < 120 else 60, np.uint8)       # corte de plano a mitad
+        for i, col in ((0, (30, 30, 210)), (1, (200, 70, 30))):
+            p = tape.px[t, i, :, :2]
+            for q, r, c, w in ((p[[5, 6]].mean(0), p[[11, 12]].mean(0), (120, 150, 200), 120), (p[[13, 14]].mean(0), p[[15, 16]].mean(0), (120, 150, 200), 90),
+                               (p[13], p[15], (120, 150, 200), 40), (p[14], p[16], (120, 150, 200), 40),
+                               (p[[11, 12]].mean(0), p[[13, 14]].mean(0), col, 110)):
+                cv2.line(img, tuple(q.astype(int).tolist()), tuple(r.astype(int).tolist()), c, w)
+        vw.write(img)
+    vw.release()
+    step = PairTracker.step
+
+    def counted(self, rgb):
+        pose.k += 1
+        return step(self, rgb)
+
+    PairTracker.step = counted
+    try:
+        out = extract(path, ("a", "b"), pose=pose, verbose=False)
+    finally:
+        PairTracker.step = step
+    err = np.abs(out.px[:, :, :, :2] - tape.px[:len(out.px), :, :, :2]).max((2, 3))
+    assert len(out.cuts) == 1 and (err < 1).all(1).mean() > 0.97
+
+
+def test_same_model_learns_across_disciplines_and_rules_apply():
+    ms = []
+    for k, x in enumerate(make_league(8, 5, 150, seed=3)[1]):
+        x[1].discipline = "boxing" if k % 2 else "mma"
+        ms.append(Moments(x[1]))
+    box = [m for m in ms if m.tape.discipline == "boxing"]
+    assert all(e[2] < 5 for m in box for i in (0, 1) for e in m.events[i])          # en boxeo no hay patadas
+    model = RivalModel().fit(ms[:12], ms[12:16], verbose=False)
+    assert model.predict(ms[16], 0, ms[16].valid(60))[0].shape[1] == 8
+
+
+def test_auto_mode_finds_movements_without_a_catalogue():
+    """Sin decirle el deporte: los grupos que descubre deben corresponder con las técnicas ocultas."""
+    from rivalcast.vocab import Vocabulary
+    from rivalcast.simulate import UP
+    league = make_league(12, 3, 200, seed=5)[1]
+    voc = Vocabulary().fit([x[1] for x in league[:12]], verbose=False)
+    sport = voc.sport()
+    ms = [Moments(x[1], sport) for x in league]
+    C, lost, n = np.zeros((8, sport.n)), 0, 0
+    for m, (_, _, ev) in zip(ms[12:], league[12:]):
+        for i in (0, 1):
+            for t0, k, v in ev[i]:
+                near = [e for e in m.events[i] if abs(e[1] / FPS - t0 - UP[k]) < .25]
+                n += 1
+                lost += not near
+                if near:
+                    C[k, near[0][2]] += 1
+    legs = C[5] + C[6]
+    leg_groups = legs > C.sum(0) * 0.5
+    assert lost / n < 0.2 and C.max(0).sum() / C.sum() > 0.55
+    assert legs[leg_groups].sum() / legs.sum() > 0.9                               # piernas y manos no se mezclan
+    model = RivalModel().fit(ms[:10], ms[10:12], verbose=False)
+    assert model.predict(ms[12], 0, ms[12].valid(60))[0].shape[1] == sport.n
+
+
+def test_round_times():
+    assert parse_rounds("12:30-17:30,1:02:00-1:07:00") == [(750, 1050), (3720, 4020)]
+
+
+def test_download_options_are_parsed():
+    from rivalcast.sources import choose, parse_files
+    row = '<tr><td><a href="/download/videofile/{}">Download</a></td><td>{}</td><td>{} kbps</td><td>{}</td></tr>'
+    html = "<table><tr><th>Download</th></tr>" + "".join(row.format(*r) for r in (
+        (717139, "486x274", 300, "156 MB"), (717151, "720x406", 1500, "619 MB"), (717153, "1280x720", 3000, "1 GB"), (717138, "1280x720", 9219, "4 GB")))
+    files = parse_files(html)
+    assert len(files) == 4 and choose(files)[4].endswith("717153")
