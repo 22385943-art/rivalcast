@@ -62,8 +62,32 @@ Límites:
 
 - Los porcentajes hablan de los golpes que el programa detecta, no de todos. Los lanzados desde muy abajo no los ve.
 - Los dos están localizados a la vez entre el 40% y el 86% de cada asalto. El resto no cuenta y en el vídeo sale "Sin localizar".
-- Son aficionados con casco y camiseta de color. En MMA, con el torso desnudo, no se ha medido.
+- Son aficionados con casco y camiseta de color. Con el torso desnudo no se ha medido.
+- Las cifras son de asaltos leídos antes de que el lector eligiera a los dos como pareja. Al revisar 8 fotogramas en que cambia, 6 quedan mejor.
 - La guardia (diestro o zurdo) se toma de todos los asaltos de cada uno, como un dato de ficha.
+
+## MMA real: ¿sirve en una disciplina que no ha visto?
+
+```
+python -m rivalcast fetch mma-2024-1
+python -m rivalcast cage videos/20240413_mma-2024-1.mp4 --clock 915,960,1025,1080
+```
+
+`cage` lee un programa con cámaras fijas: sabe cuándo se pelea por el reloj de la pantalla, separa las cámaras, encuentra la lona y dice si están de pie o en el suelo.
+En 30 segundos al azar revisados a ojo falló claramente en uno. De pie sigue a los dos peleadores, y sus asaltos se leen igual que los de boxeo.
+
+**La prueba.** El modelo aprendido solo en boxeo, sin tocar nada, en tres combates de MMA donde se comprobó que sigue a los dos (18 golpes, 558 momentos):
+
+| | Orden | Error |
+|---|---|---|
+| Mirar solo la distancia | 56% | |
+| **Modelo de boxeo** | **68% (55 a 81)** | 3,6% menor que con la media de esa MMA (-1,1 a 9,8) |
+
+- Ordena los momentos mejor que el azar en un deporte que no ha visto. **No está demostrado que reduzca el error**: el intervalo incluye el cero y son muy pocos golpes.
+- La patada que sale en el vídeo viene del modelo de kickboxing (abajo). En MMA no se ha podido medir: en todo el programa solo hay una o dos claras.
+- Los derribos no se predicen: hay unos 20, y con eso no se aprende. El 79% del tiempo de pelea es suelo.
+- Todos llevan camiseta negra, árbitro incluido. En los combates de mucho agarre los confunde y no se han usado.
+- Es un torneo del ejército de EE. UU. de 2024. No hay más programas completos de MMA de dominio público localizados; los de 2012 ya no existen en el servidor.
 
 ## Analizar a un peleador
 

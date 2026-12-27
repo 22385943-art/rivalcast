@@ -12,7 +12,6 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-from scipy.optimize import linear_sum_assignment
 
 from .blaze import MODELS
 from .pose import group_people, look_of
@@ -186,8 +185,43 @@ class Uniforms:
             C[i, :len(P)] = 1 - like + 1.5 * np.maximum(other - like, 0) + 0.8 * (H < 0.6 * H.max()) + 0.8 * (P[:, [LSH, RSH, LHIP, RHIP], 2].mean(1) < 0.2)
             if last is not None and not np.isnan(last[i, 0, 0]):
                 C[i, :len(P)] += 0.35 * np.minimum(np.abs(P[..., :2] - last[i, :, :2]).mean((1, 2)) / H, 1)
-        i, j = linear_sum_assignment(C)
-        return [int(v) if v < len(P) else -1 for v in j[np.argsort(i)]]
+        # se eligen como pareja: entre dos parecidos gana el que está junto al otro peleador y con las manos en guardia
+        hip, up = P[:, [LHIP, RHIP], :2].mean(1), np.zeros(len(P))
+        for e, w in ((LEL, LWR), (REL, RWR)):
+            up += (P[:, w, 1] > P[:, e, 1] + 0.05 * H) & (P[:, w, 2] > 0.3)       # mano colgando
+        C[:, :len(P)] += 0.18 * up
+        best = (np.inf, (-1, -1))
+        for a in range(len(P) + 1):
+            for b in range(len(P) + 1):
+                one, two = a < len(P), b < len(P)
+                if one and two and a == b:
+                    continue
+                c = C[0, a] + C[1, b]
+                if one and two:
+                    c += 0.35 * max(np.linalg.norm(hip[a] - hip[b]) / max(H[a], H[b]) - 1.0, 0)
+                if c < best[0]:
+                    best = c, (a if one else -1, b if two else -1)
+        return list(best[1])
+
+
+def no_teleport(X, cut, patience=20):
+    """Quita a quien aparece donde no ha podido llegar: casi siempre es el árbitro. Solo mira hacia atrás; pasado un rato, acepta."""
+    X = X.copy()
+    for j in (0, 1):
+        last, age = None, 0
+        for t in range(len(X)):
+            if cut[t]:
+                last = None
+            if np.isnan(X[t, j, 0, 0]):
+                age += 1
+                continue
+            hip, tall = X[t, j, [LHIP, RHIP], :2].mean(0), height(X[t, j][None])[0]
+            if last is not None and age < patience and np.linalg.norm(hip - last[0]) > (0.35 + 0.1 * age) * max(tall, last[1]):
+                X[t, j] = np.nan
+                age += 1
+            else:
+                last, age = (hip, tall), 0
+    return X
 
 
 def read_round(path, start, end, uniforms, net):

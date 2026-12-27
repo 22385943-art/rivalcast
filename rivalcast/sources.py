@@ -13,7 +13,9 @@ DVIDS = "https://www.dvidshub.net"
 FILES = "https://d34w7g4gy10iej.cloudfront.net"      # donde DVIDS guarda los vídeos que reproduce su web
 # nombre: (vídeo, fecha, disciplina, minutos, combates en orden: categoría, uno, otro). None = la ficha no lo dice
 CATALOG = {
-    "mma-2024-1": (919126, 20240413, "mma", 118, []),
+    "mma-2024-1": (919126, 20240413, "mma", 118, [("Final", a, b) for a, b in (
+        ("somera", "neves"), ("de-asia", "radman"), ("rosario", "alvarez"), ("trowers", "storr"), ("elston", "durkin"), ("parker", "zalcik"),
+        ("pierson", "lewis"), ("siweck", "brown"))]),
     "boxeo-2010-165": (154162, 20100812, "boxing", 26, [("165 libras", "russell", "fischer"), ("165 libras", None, "johnson")]),
     "boxeo-2011-114": (154063, 20110430, "boxing", 51, [("114 libras", "franklin", "diaz"), ("123 libras", "jean-baptiste", "lopez")]),
     "boxeo-2011-132": (154060, 20110430, "boxing", 48, [("132 libras", "roque", "williams-k"), ("132 libras", "roque", "ramirez")]),

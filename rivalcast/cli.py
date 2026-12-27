@@ -10,6 +10,7 @@
   python -m rivalcast strikes  StrikeMetrics
   python -m rivalcast watch    videos/20120430_boxeo-2012-132.mp4
   python -m rivalcast punches  rounds --since 20120401
+  python -m rivalcast cage     videos/20240413_mma-2024-1.mp4 --clock 915,960,1025,1080
   python -m rivalcast selftest
 """
 import argparse
@@ -98,6 +99,8 @@ def main():
     k.add_argument("folder", help="copia local de github.com/sswhitehat/StrikeMetrics---Kickboxing-AI-Tool")
     w = sub.add_parser("watch", help="lee un programa de boxeo entero: encuentra los asaltos y sigue a los dos, sin ayuda")
     w.add_argument("video"), w.add_argument("--out", default="rounds")
+    g = sub.add_parser("cage", help="lee MMA en jaula con cámaras fijas: de pie o en el suelo, y los dos peleadores de pie")
+    g.add_argument("video"), g.add_argument("--out", default="cage"), g.add_argument("--clock", required=True, help="zona del reloj: x0,y0,x1,y1 en 1920x1080")
     u = sub.add_parser("punches", help="qué mano va a salir: examen en combates posteriores, o el vídeo con --video")
     u.add_argument("folder", help="carpeta de `watch`"), u.add_argument("--since", default="20120401", help="aprende de lo anterior a esta fecha")
     u.add_argument("--video"), u.add_argument("--bout", help="por ejemplo 20120430_boxeo-2012-132_2"), u.add_argument("--round", type=int, default=0)
@@ -148,6 +151,9 @@ def main():
     elif a.cmd == "watch":
         from .broadcast import read_video
         read_video(a.video, a.out)
+    elif a.cmd == "cage":
+        from .cage import read_cage
+        read_cage(a.video, a.out, [int(v) for v in a.clock.split(",")])
     elif a.cmd == "punches":
         from .punches import OWN, PunchModel, exam, load_bouts
         bouts = load_bouts(a.folder)

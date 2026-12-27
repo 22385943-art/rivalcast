@@ -8,6 +8,7 @@ from .broadcast import frames
 from .punches import CLASSES_ES, FPS, SHOULDERS, WRISTS, size, usable
 from .render import GOLD, H, INK, SOFT, W, WHITE, _i, box, pct, text, width
 
+ROWS = CLASSES_ES + ["Patada"]
 FULL = 0.3                                            # probabilidad que llena la barra o el aro
 
 
@@ -46,8 +47,8 @@ def tag(img, s, x, y, color, px=30):
 
 
 def panel(img, x0, d):
-    """d: name, color, p (3,) o None, usual (3,), trail [(hace s, p)], shots [(hace s, clase)], now."""
-    x1, y0, y1 = x0 + 660, H - 268, H - 58
+    """d: name, color, p (3 o 4,) o None, usual, trail [(hace s, p)], shots [(hace s, clase)], now. La cuarta es la patada."""
+    x1, y0, y1 = x0 + 660, H - 268 - 46 * (len(d["usual"]) - 3), H - 58
     box(img, x0, y0, x1, y1, alpha=.86)
     box(img, x0, y0, x0 + 8, y1, d["color"], 1)
     text(img, d["name"], x0 + 28, y0 + 12, 32, WHITE, "Bold")
@@ -55,12 +56,12 @@ def panel(img, x0, d):
     if d["p"] is None:
         text(img, d["missing"], x0 + 28, y0 + 78, 26, SOFT, "Medium")
     else:
-        for k in (1, 2):
+        for k in range(1, len(d["usual"])):
             y, p, u = y0 + 62 + 46 * (k - 1), d["p"][k], d["usual"][k]
             c = GOLD if p > 1.5 * u else WHITE
             a0, a1 = x0 + 262, x1 - 112
             f = lambda v: a0 + (a1 - a0) * min(v / FULL, 1)
-            text(img, CLASSES_ES[k], x0 + 28, y, 25, WHITE, "SemiBold")
+            text(img, ROWS[k], x0 + 28, y, 25, WHITE, "SemiBold")
             box(img, a0, y + 9, a1, y + 25, WHITE, .14)
             box(img, a0, y + 9, max(f(p), a0 + 2), y + 25, c, 1)
             box(img, f(u) - 1.5, y + 3, f(u) + 1.5, y + 31, WHITE, 1)
@@ -75,7 +76,26 @@ def panel(img, x0, d):
         cv2.line(img, (int(f(s)), base - top - 4), (int(f(s)), base), GOLD, 3, cv2.LINE_AA)
 
 
-def render(video, r, P, out, start, end, names, colors, usual, credit, note, still=()):
+def follow(X, at, cut, start, end, shape=(1080, 1920), fill=0.52):
+    """(n, 3): centro y ancho del encuadre en cada fotograma a 30 por segundo, para acercarse a dos peleadores lejanos sin brusquedad."""
+    h, w = shape
+    S = steady(X, cut)
+    t = np.arange(int(round((end - start) * 30)) + 2) / 30 + start
+    q = np.concatenate([S[:, j][:, [0, 15, 16], :2] for j in (0, 1)], 1) * h
+    ok = ~np.isnan(q).any((1, 2)) & (at > start - 2) & (at < end + 2)
+    lo, hi = q[ok].min(1), q[ok].max(1)
+    want = np.stack([(lo + hi)[:, 0] / 2, (lo + hi)[:, 1] / 2, np.maximum((hi - lo)[:, 1] / fill * w / h, (hi - lo)[:, 0] / 0.6)], 1)
+    C = np.stack([np.interp(t, at[ok], c) for c in want.T], 1)
+    k = np.hanning(75) / np.hanning(75).sum()
+    C = np.stack([np.convolve(np.pad(c, 37, "edge"), k, "valid") for c in C.T], 1)
+    C[:, 2] = np.clip(C[:, 2], 0.42 * w, w)
+    half = C[:, 2:] / 2 * np.array([1, h / w])
+    C[:, 1] += 0.16 * C[:, 2] * h / w                 # deja sitio abajo para los paneles
+    C[:, :2] = np.clip(C[:, :2], half, np.array([w, h]) - half)
+    return C
+
+
+def render(video, r, P, out, start, end, names, colors, usual, credit, note, still=(), camera=None, width_px=720):
     """`r`: Round · `P`: (T, 2, 3) de `PunchModel.predict` · start, end: segundos del vídeo. Devuelve los fotogramas pedidos en `still`."""
     X = steady(r.X, r.cut)
     S = size(np.nan_to_num(X))
@@ -89,17 +109,23 @@ def render(video, r, P, out, start, end, names, colors, usual, credit, note, sti
                            "-ss", str(start), "-t", str(end - start), "-i", str(video), "-map", "0:v", "-map", "1:a?", "-c:v", "libx264", "-preset", "fast",
                            "-b:v", "7M", "-maxrate", "10M", "-bufsize", "14M", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", str(out)], stdin=subprocess.PIPE)
     stills = {}
-    for i, (t, f) in enumerate(frames(video, 30, start, end)):
-        k = W / f.shape[1]
-        img = cv2.resize(f, (W, round(f.shape[0] * k)), interpolation=cv2.INTER_CUBIC)
-        cropped = (img.shape[0] - H) // 2
-        img = img[cropped:cropped + H].copy()
+    for i, (t, f) in enumerate(frames(video, 30, start, end, width_px)):
+        k, left, cropped = W / f.shape[1], 0, 0
+        if camera is None:
+            img = cv2.resize(f, (W, round(f.shape[0] * k)), interpolation=cv2.INTER_CUBIC)
+            cropped = (img.shape[0] - H) // 2
+            img = img[cropped:cropped + H].copy()
+        else:
+            cx, cy, wide = camera[min(i, len(camera) - 1)]
+            k = W / wide
+            left, cropped = cx * k - W / 2, cy * k - H / 2
+            img = cv2.warpAffine(f, np.array([[k, 0, -left], [0, k, -cropped]]), (W, H), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
         a = int(np.clip(np.searchsorted(r.at, t + 1e-4) - 1, 0, len(r.at) - 1))
         b = min(a + 1, len(r.at) - 1)
         w = 0.0 if r.cut[b] else float(np.clip((t - r.at[a]) * FPS, 0, 1))
         now = X[a] * (1 - w) + X[b] * w
         now = np.where(np.isnan(now), X[a], now)
-        now[..., :2] = now[..., :2] * f.shape[0] * k - (0, cropped)
+        now[..., :2] = now[..., :2] * f.shape[0] * k - (left, cropped)
         p = said[a]
         for j in (0, 1):
             if np.isnan(p[j, 0]) or np.isnan(now[j, 0, 0]):
