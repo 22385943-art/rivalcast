@@ -24,6 +24,8 @@ CATALOG = {
     "boxeo-2012-141": (151565, 20120309, "boxing", 56, [("141 libras", "hassan", "philpot"), ("141 libras", "herring", "ramos"), ("141 libras, final", "hassan", "herring")]),
     "boxeo-2012-165": (151538, 20120323, "boxing", 53, [("165 libras", "magallanes", "logan"), ("165 libras", "silva", "moore"), ("165 libras, final", "magallanes", "moore")]),
     "boxeo-2012-132": (151471, 20120430, "boxing", 55, [("132 libras", "ramirez", "southichack"), ("132 libras", "davies", "roque"), ("132 libras, final", "ramirez", "roque")]),
+    "taekwondo-2015-1": (414842, 20150708, "taekwondo", 15, [("Nacional de EE. UU., cámara fija; Lamonte de azul", "lamonte", None)]),
+    "taekwondo-2015-2": (414852, 20150708, "taekwondo", 5, [("Nacional de EE. UU., cámara fija; Lee de rojo", None, "lee")]),
     "taekwondo-2019": (720141, 20191025, "taekwondo", 10, [("Primera ronda, de 6:48 a 7:40", "buset", "achitkhuu")]),      # resumen con planos sueltos
 }
 

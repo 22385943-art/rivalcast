@@ -20,8 +20,8 @@ python -m rivalcast fetch             # lista
 python -m rivalcast fetch boxeo-2011-141
 ```
 
-Son 9 programas, unas 8 horas y media de MMA y boxeo, y un resumen de 10 minutos con taekwondo. Todo de dominio público (DVIDS), en la versión web. En boxeo varios púgiles repiten de un año a otro.
-No incluyen a nadie de la UFC: los vídeos de la UFC tienen dueño y no se descargan desde aquí. Los diez se han descargado enteros.
+Son 9 programas, unas 8 horas y media de MMA y boxeo, y 30 minutos de taekwondo en tres vídeos. Todo de dominio público (DVIDS), en la versión web. En boxeo varios púgiles repiten de un año a otro.
+No incluyen a nadie de la UFC: los vídeos de la UFC tienen dueño y no se descargan desde aquí. Los doce se han descargado enteros.
 
 ## Boxeo real: qué mano va a salir
 
@@ -66,42 +66,61 @@ Límites:
 - Las cifras son de asaltos leídos antes de que el lector eligiera a los dos como pareja. Al revisar 8 fotogramas en que cambia, 6 quedan mejor.
 - La guardia (diestro o zurdo) se toma de todos los asaltos de cada uno, como un dato de ficha.
 
-## Taekwondo real: ver venir la patada
+## Taekwondo real: qué patada viene
 
 ```
-python -m rivalcast fetch taekwondo-2019
 pip install -e ".[lab]"
-python -m rivalcast kicks videos/20191025_taekwondo-2019.mp4 --start 6:48.7 --end 7:39.7 --lab carpeta_con_los_C3D --names "Buset,Achitkhuu" --out patadas.mp4
+python -m rivalcast fetch taekwondo-2015-1        # y taekwondo-2015-2, taekwondo-2019
+python -m rivalcast bout videos/20150708_taekwondo-2015-1.mp4 --fixed --start 0:05 --end 14:57 --out kicks/lamonte.npz
+python -m rivalcast bout videos/20150708_taekwondo-2015-2.mp4 --fixed --start 0:05 --end 5:16 --out kicks/lee.npz
+python -m rivalcast bout videos/20191025_taekwondo-2019.mp4 --start 6:48.7 --end 7:39.7 --out kicks/2019.npz
+python -m rivalcast kicks kicks --lab carpeta_con_los_C3D                       # el examen
+python -m rivalcast kicks kicks --video videos/20150708_taekwondo-2015-1.mp4 --bout lamonte --start 1:25.5 --end 1:43 --out patadas.mp4
 ```
 
-Aprende de patadas de kárate medidas en 3D en laboratorio (Kyokushin, [CC0](https://doi.org/10.6084/m9.figshare.c.4981073), 9,9 GB, se bajan aparte) y se examina en un combate
-de taekwondo que no ha visto. `lab.py` mira cada patada desde ángulos al azar; `kicks.py` lee el vídeo y mide; `kick_video.py` dibuja.
+Para cada peleador: si llega una patada en 0,4 segundos y, si llega, **con qué pierna** (adelantada o atrasada), **de qué tipo** (recta, circular o giratoria)
+y **a qué altura** (pierna, cuerpo o cabeza). Cuando llega, se mide cuál fue. Nadie ha etiquetado nada.
 
-**En laboratorio**: ¿frontal, circular baja, circular alta o giratoria? 2.513 patadas de 37 personas, siempre en personas no vistas. Decir la más frecuente acierta el 24%.
+El arranque de una patada se aprende de kárate medido en 3D en laboratorio (Kyokushin, [CC0](https://doi.org/10.6084/m9.figshare.c.4981073), 9,9 GB, se baja aparte):
+2.513 patadas de 37 personas. Lo demás se ajusta con combates reales. Son tres, y **cada uno se predice solo con lo aprendido en los otros dos**.
 
-| Segundos antes del impacto | 0,8 | 0,5 | 0,4 | 0,3 | 0,2 | 0,1 | 0 |
-|---|---|---|---|---|---|---|---|
-| Aciertos | 42% | 56% | 61% | 74% | 87% | 93% | 94% (92 a 96) |
+**¿Llega una patada?** Sin contar descansos ni a los que están lejos.
 
-**En el combate real**: ¿llega una patada en 0,4 segundos? 17 patadas, 1.812 momentos.
+| Combate | Patadas | Error frente a decir la frecuencia | Orden |
+|---|---|---|---|
+| Lamonte, 2015 | 23 | 38% menor (30 a 46) | 90% |
+| Lee, 2015 | 33 | 39% menor (31 a 47) | 88% |
+| Buset contra Achitkhuu, 2019 | 17 | 37% menor (21 a 47) | 82% |
 
-| Segundos antes del impacto | 0,40 | 0,33 | 0,27 | 0,20 | 0,13 |
-|---|---|---|---|---|---|
-| Orden | 52% | 61% | 78% | **93%** | 98% |
+"Orden" es la frecuencia con que da más probabilidad a un momento con patada que a uno sin ella; el azar es 50%.
 
-"Orden" es la frecuencia con que da más probabilidad a ese momento que a uno sin patada; el azar es 50%.
+**¿Cuál?** Aciertos, y entre paréntesis lo que acertaría decir siempre lo más frecuente (n = 52 a 56 patadas).
 
-- **Ve venir la patada cuando ya ha empezado, unas dos décimas antes.** A cuatro décimas no sabe nada. No es estrategia: es leer el arranque.
-- Ajustado con la primera mitad y examinado en la segunda (9 patadas), el error es un 16% menor que con la frecuencia (1,6 a 29,3). Con un solo entrenamiento, entre 10 semillas,
-  fue del 12% al 19% y en 3 el intervalo incluía el cero: por eso se promedian cuatro. **Es un indicio, no una prueba.**
-- Los porcentajes del vídeo se ajustan con el resto del combate, nunca con los 10 segundos que se muestran. Dice 10% y pasa el 8% (n = 428); dice 33%, el 41% (n = 170); dice 62%, el 53% (n = 36).
-- Pasa del 30% en las dos últimas décimas en 12 de las 17 patadas. A cambio, da 33 avisos falsos de más del 30% en 55 segundos leídos (los dos sumados), casi todos de una pierna que sube a media altura y vuelve.
-- En 5 patadas falta la lectura en alguno de esos instantes; ahí sale "Sin localizar" y no cuentan en la tabla.
-- **A dónde irá no se predice.** En laboratorio se distingue; en este combate no: las 17 fueron al cuerpo y el modelo fallaba más que decir siempre "cuerpo".
-  El vídeo enseña la altura y la pierna *medidas* cuando ya ha llegado. Qué pierna es no se ha comprobado a mano.
-- Las 17 patadas se comprobaron en la imagen. El programa descartó otra detección, que era un error de lectura. No se ha contado cuántas se le escapan.
-- Las reglas de lectura (color del peto, saltos imposibles, medio gesto visto) se ajustaron con este mismo combate. Falta medirlo en otros.
-- Necesita petos azul y rojo.
+| Segundos antes | Pierna | Tipo | Altura |
+|---|---|---|---|
+| 0,4 | 69% (76%) | 64% (68%) | 93% (93%) |
+| 0,3 | 73% (73%) | 65% (67%) | 93% (93%) |
+| 0,2 | **87% (75%)** | 77% (67%) | 93% (93%) |
+| 0,1 | **91% (73%)** | 78% (65%) | 93% (93%) |
+
+- **Pierna: sí se anticipa.** Dos décimas antes el error es un 44% menor (16 a 66); una décima antes, un 62% (42 a 77).
+- **Tipo: hay indicios.** 26% menor a tres décimas (11 a 39), pero a dos el intervalo toca el cero (-1 a 46). Faltan patadas.
+- **Altura: no se anticipa.** Casi todas van al cuerpo (68 de 73). El porcentaje que sale es la costumbre: la de todos, corregida con lo que él lleva lanzado.
+- A cuatro décimas no se sabe nada de la patada concreta. Se lee el arranque, no la intención.
+- Los porcentajes: con Lamonte se pasa (dice 31% y pasa el 14%, n = 218) y con Lee y 2019 se queda corto (dice 33% y pasa el 52%, n = 119).
+
+**El tipo se mide por el giro de la cadera** en el medio segundo largo anterior: menos de 45° es recta (frontal, lateral, de corte o descendente), más es circular, y más de 150°
+hacia atrás, giratoria. Con el nombre que da el laboratorio se confundían recta y circular: en taekwondo se arma de otra forma. Revisado a ojo en 17 patadas claras, coincide en 16.
+
+**¿Encuentra las patadas?** Revisadas en la imagen 69 detecciones de los dos combates de 2015, unas 8 eran una pierna mal leída junto al árbitro; con las reglas de después quedan 56.
+El marcador enseña lo que se escapa: de seis subidas de 3 o 4 puntos, varias patadas ocurren justo detrás del árbitro y no se ven. No se ha contado el total de las que faltan.
+
+Límites:
+
+- Las reglas de lectura se ajustaron mirando estos combates. Falta medirlo en otros.
+- Necesita petos y cascos azul y rojo, y pantalón blanco. `--fixed` da por hecho que la cámara no se mueve.
+- En taekwondo no hay patadas a la pierna: esa altura solo se ha visto en laboratorio. En MMA y kickboxing falta por medir.
+- En plena patada la imagen sale movida y el pie se lee bien uno o dos fotogramas.
 
 ## MMA real: ¿sirve en una disciplina que no ha visto?
 

@@ -56,6 +56,7 @@ def test_blue_goes_first_and_a_stranger_is_dropped(tmp_path):
             cv2.rectangle(f, tuple(int(v) for v in a), tuple(int(v) for v in b), c, -1)
         out.write(f)
     out.release()
-    Y = right_colour(path, X, np.arange(60) / FPS, 640)
+    Y, swap = right_colour(path, X, np.arange(60) / FPS, 640)
+    assert swap
     assert np.allclose(Y[:25, 0], X[:25, 1]) and np.allclose(Y[:25, 1], X[:25, 0])
     assert np.isnan(Y[45:, 0]).all() and not np.isnan(Y[45:, 1]).any()

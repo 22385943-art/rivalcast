@@ -106,10 +106,14 @@ def main():
     u.add_argument("--video"), u.add_argument("--bout", help="por ejemplo 20120430_boxeo-2012-132_2"), u.add_argument("--round", type=int, default=0)
     u.add_argument("--start", help="minuto del vídeo"), u.add_argument("--end"), u.add_argument("--out", default="golpes.mp4")
     u.add_argument("--credit", default="")
-    q = sub.add_parser("kicks", help="ver venir una patada: aprende de patadas medidas en laboratorio y se examina en un combate de taekwondo real")
+    q = sub.add_parser("bout", help="lee un tramo de combate con petos azul y rojo y lo guarda para `kicks`")
     q.add_argument("video"), q.add_argument("--start", required=True), q.add_argument("--end", required=True)
-    q.add_argument("--lab", help="carpeta con los C3D de kárate; solo hace falta la primera vez"), q.add_argument("--model", default="kicks.pkl")
-    q.add_argument("--out", help="además, el vídeo"), q.add_argument("--names", default="Azul,Rojo"), q.add_argument("--credit", default="")
+    q.add_argument("--fixed", action="store_true", help="la cámara no se mueve: lectura más precisa"), q.add_argument("--out", required=True, help="kicks/nombre.npz")
+    q = sub.add_parser("kicks", help="qué patada viene: cada combate se predice con lo aprendido en laboratorio y en los demás; o el vídeo con --video")
+    q.add_argument("folder", help="carpeta con lo que guarda `bout`; al menos dos combates")
+    q.add_argument("--lab", help="carpeta con los C3D de kárate; solo hace falta la primera vez"), q.add_argument("--model", default="lab.pkl")
+    q.add_argument("--video"), q.add_argument("--bout", help="nombre del archivo, sin .npz"), q.add_argument("--start"), q.add_argument("--end")
+    q.add_argument("--names", default="Azul,Rojo"), q.add_argument("--credit", default=""), q.add_argument("--out", default="patadas.mp4")
     s = sub.add_parser("selftest", help="comprueba el motor con peleas sintéticas (tarda unos minutos)")
     s.add_argument("--seed", type=int, default=11)
     a = ap.parse_args()
@@ -177,27 +181,40 @@ def main():
                 e = exam(model, new, own, history)
                 print(f"{what:<32}error {e['mejora']:.1f}% menor que con la media ({e['entre'][0]:.1f} a {e['entre'][1]:.1f}), orden {100 * e['orden']:.0f}%, "
                       f"{e['golpes']} golpes, {e['n']} momentos")
+    elif a.cmd == "bout":
+        import numpy as np
+        if a.fixed:
+            from .fixed import read_fixed
+            X, M, at = read_fixed(a.video, clock(a.start), clock(a.end), 2, Path(a.video).stem)
+        else:
+            from .kicks import read_bout
+            X, M, at = read_bout(a.video, clock(a.start), clock(a.end))
+        Path(a.out).parent.mkdir(parents=True, exist_ok=True)
+        np.savez_compressed(a.out, X=X, M=M, at=at)
+        print(f"Guardado en {a.out}. Los dos a la vista el {100 * (~np.isnan(X[..., 0, 0])).all(1).mean():.0f}% del tiempo")
     elif a.cmd == "kicks":
         import pickle
-        from .kicks import ZONES, exam, read_bout, train
+        from .kinds import Lab, exam, load
         if a.lab:
             from .lab import dataset
-            Path(a.model).write_bytes(pickle.dumps(train(dataset(a.lab))))
+            Path(a.model).write_bytes(pickle.dumps(Lab(dataset(a.lab))))
         elif not Path(a.model).exists():
             raise SystemExit("La primera vez hace falta --lab, con las patadas de laboratorio")
-        bout = read_bout(a.video, clock(a.start), clock(a.end))
-        if len(bout.events()) < 4:
-            raise SystemExit("Hay menos de 4 patadas claras en este tramo: no se puede ajustar ni examinar")
-        r = exam(bout, pickle.loads(Path(a.model).read_bytes()))
-        print(f"{r['patadas']} patadas claras, {r['momentos']} momentos. Orden {100 * r['orden']:.0f}%")
-        print(f"Segunda mitad ({r['segunda']} patadas): error {r['mejora']:.1f}% menor que con la frecuencia ({r['entre'][0]:.1f} a {r['entre'][1]:.1f})")
-        print("Orden según los segundos que faltan: " + ", ".join(f"{k:.2f} s {100 * v:.0f}%" for k, v in r["antes"].items()))
-        print("Se cumple: " + ", ".join(f"dice {b:.0f}% y pasa el {c:.0f}% (n = {n})" for n, b, c in r["cumple"]))
-        for i, j, _, zone, lead in bout.events():
-            print(f"  {bout.at[i]:7.1f} s  {a.names.split(',')[j]:<24}{ZONES[zone]:<8}{'adelantada' if lead else 'atrasada'}")
-        if a.out:
-            from .kick_video import make
-            make(a.video, bout, r, a.out, a.names.split(","), a.credit)
+        lab, bouts = pickle.loads(Path(a.model).read_bytes()), load(a.folder)
+        if len(bouts) < 2:
+            raise SystemExit("Hacen falta al menos dos combates: cada uno se predice con lo aprendido en los demás")
+        coming, detail, said = exam(bouts, {k: lab.read(b) for k, b in bouts.items()})
+        for k, r in coming.items():
+            print("{}: {} patadas, {} momentos. Orden {:.0f}%, error {:.0f}% menor que con la frecuencia ({:.0f} a {:.0f})".format(
+                k, r["patadas"], r["momentos"], 100 * r["orden"], *r["mejora"]))
+            print("   se cumple: " + ", ".join(f"dice {p:.0f}% y pasa el {y:.0f}% (n = {n})" for n, p, y in r["cumple"]))
+        for d, r in detail.items():
+            for what, x in r.items():
+                print("{} s antes, {:<7} acierta el {:.0f}%, la costumbre el {:.0f}% (n = {}), error {:.0f}% menor ({:.0f} a {:.0f})".format(
+                    f"{d:.1f}".replace(".", ","), what, 100 * x["aciertos"], 100 * x["costumbre"], x["n"], *x["mejora"]))
+        if a.video:
+            from .kick_video import NOTE, Shot, film
+            film([Shot(a.video, bouts[a.bout], said[a.bout], clock(a.start), clock(a.end), a.names.split(","), a.credit)], a.out, NOTE)
             print(f"Vídeo en {a.out}")
     elif a.cmd == "fetch":
         from .sources import CATALOG, fetch

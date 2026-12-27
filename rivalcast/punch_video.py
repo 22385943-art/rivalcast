@@ -76,7 +76,7 @@ def panel(img, x0, d):
         cv2.line(img, (int(f(s)), base - top - 4), (int(f(s)), base), GOLD, 3, cv2.LINE_AA)
 
 
-def follow(X, at, cut, start, end, shape=(1080, 1920), fill=0.52):
+def follow(X, at, cut, start, end, shape=(1080, 1920), fill=0.52, closest=0.42):
     """(n, 3): centro y ancho del encuadre en cada fotograma a 30 por segundo, para acercarse a dos peleadores lejanos sin brusquedad."""
     h, w = shape
     S = steady(X, cut)
@@ -88,7 +88,7 @@ def follow(X, at, cut, start, end, shape=(1080, 1920), fill=0.52):
     C = np.stack([np.interp(t, at[ok], c) for c in want.T], 1)
     k = np.hanning(75) / np.hanning(75).sum()
     C = np.stack([np.convolve(np.pad(c, 37, "edge"), k, "valid") for c in C.T], 1)
-    C[:, 2] = np.clip(C[:, 2], 0.42 * w, w)
+    C[:, 2] = np.clip(C[:, 2], closest * w, w)
     half = C[:, 2:] / 2 * np.array([1, h / w])
     C[:, 1] += 0.16 * C[:, 2] * h / w                 # deja sitio abajo para los paneles
     C[:, :2] = np.clip(C[:, :2], half, np.array([w, h]) - half)
