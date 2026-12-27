@@ -194,7 +194,8 @@ def main():
         print(f"Guardado en {a.out}. Los dos a la vista el {100 * (~np.isnan(X[..., 0, 0])).all(1).mean():.0f}% del tiempo")
     elif a.cmd == "kicks":
         import pickle
-        from .kinds import Lab, exam, load
+        import numpy as np
+        from .kinds import Lab, compare, exam, load
         if a.lab:
             from .lab import dataset
             Path(a.model).write_bytes(pickle.dumps(Lab(dataset(a.lab))))
@@ -208,6 +209,10 @@ def main():
             print("{}: {} patadas, {} momentos. Orden {:.0f}%, error {:.0f}% menor que con la frecuencia ({:.0f} a {:.0f})".format(
                 k, r["patadas"], r["momentos"], 100 * r["orden"], *r["mejora"]))
             print("   se cumple: " + ", ".join(f"dice {p:.0f}% y pasa el {y:.0f}% (n = {n})" for n, p, y in r["cumple"]))
+            print("   entre 0,4 y 1,2 s después: orden {:.0f}%, error {:.0f}% menor ({:.0f} a {:.0f})".format(100 * r["pronto"]["orden"], *r["pronto"]["mejora"]))
+        together = [r["pronto"]["partes"] for r in coming.values()]
+        print("Entre 0,4 y 1,2 s, todos juntos: error {:.0f}% menor ({:.0f} a {:.0f})".format(
+            *compare(*(np.concatenate([p[k] for p in together]) for k in (0, 1)), np.concatenate([p[2] + 10**6 * n for n, p in enumerate(together)]))))
         for d, r in detail.items():
             for what, x in r.items():
                 print("{} s antes, {:<7} acierta el {:.0f}%, la costumbre el {:.0f}% (n = {}), error {:.0f}% menor ({:.0f} a {:.0f})".format(

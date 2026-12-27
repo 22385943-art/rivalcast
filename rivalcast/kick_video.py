@@ -11,8 +11,9 @@ from .punch_video import follow, ring, tag
 from .render import GOLD, H, SOFT, W, WHITE, _i, box, pct, text
 
 LIFTED = .25          # cuánto más alto está un pie que el otro, en troncos, para rodearlo
+TALL = 408            # alto de los paneles, desde abajo
 ALERT = .25           # a partir de aquí se nombra el golpe junto al peleador
-NOTE = "Aprendido en laboratorio y en los otros combates · Rayas: patadas"
+NOTE = "Aprendido en laboratorio y en los otros combates · Marca blanca: lo normal · Rayas: patadas"
 COLORS = [(70, 140, 255), (255, 84, 70)]
 
 
@@ -41,22 +42,24 @@ def row(img, x0, x1, y, title, names, P):
 
 
 def panel(img, x0, name, color, now, usual, trail, shots, last):
-    x1, y0, y1 = x0 + 760, H - 366, H - 58
+    x1, y0, y1 = x0 + 760, H - TALL, H - 58
     box(img, x0, y0, x1, y1, alpha=.88)
     box(img, x0, y0, x0 + 8, y1, color, 1)
     text(img, name, x0 + 28, y0 + 12, 31, WHITE, "Bold")
-    y, p = y0 + 60, now["coming"]
-    text(img, "Patada en camino", x0 + 28, y, 25, WHITE, "SemiBold")
-    a0, a1 = x0 + 282, x1 - 120
-    box(img, a0, y + 9, a1, y + 25, WHITE, .14)
-    if np.isnan(p):
-        text(img, "Sin localizar", x1 - 22, y, 24, SOFT, "Medium", "right")
-    else:
+    text(img, f"Patea {now['pace']:.1f} veces lo normal".replace(".", ","), x1 - 22, y0 + 18, 22, SOFT, "Medium", "right")
+    blank = np.isnan(now["coming"])
+    for y, title, p, mark in ((y0 + 60, "Patada en camino", now["coming"], usual[0]), (y0 + 102, "Próximo segundo", now["soon"], usual[1])):
+        a0, a1 = x0 + 282, x1 - 120
+        text(img, title, x0 + 28, y, 25, WHITE, "SemiBold")
+        box(img, a0, y + 9, a1, y + 25, WHITE, .14)
+        if np.isnan(p):
+            text(img, "Sin localizar" if title.startswith("Patada") else "–", x1 - 22, y, 24, SOFT, "Medium", "right")
+            continue
         c = GOLD if p > ALERT else WHITE
         box(img, a0, y + 9, max(a0 + (a1 - a0) * min(p, 1), a0 + 2), y + 25, c, 1)
-        box(img, a0 + (a1 - a0) * usual - 1.5, y + 3, a0 + (a1 - a0) * usual + 1.5, y + 31, WHITE, 1)
+        box(img, a0 + (a1 - a0) * mark - 1.5, y + 3, a0 + (a1 - a0) * mark + 1.5, y + 31, WHITE, 1)
         text(img, pct(p), x1 - 22, y - 5, 32, c, "Bold", "right")
-    blank = np.isnan(p)
+    y0 += 42
     row(img, x0 + 28, x1, y0 + 108, "Pierna", ["Adelantada", "Atrasada"], [np.nan] * 2 if blank else [now["lead"], 1 - now["lead"]])
     row(img, x0 + 28, x1, y0 + 154, "Tipo", KINDS, [np.nan] * 3 if blank else now["kind"])
     row(img, x0 + 28, x1, y0 + 200, "Altura", ["Pierna", "Cuerpo", "Cabeza"], now["zone"])
@@ -83,10 +86,10 @@ def calm(P, keep=.35):
 class Shot:
     """Un tramo de un combate, listo para dibujar. `said`: de `What`. El encuadre sigue a los dos."""
 
-    def __init__(self, video, bout, said, start, end, names, credit, usual=.04, width=1024, closest=.42):
+    def __init__(self, video, bout, said, start, end, names, credit, usual=(.04, .06), width=1024, closest=.42):
         self.video, self.b, self.start, self.end, self.names, self.credit, self.usual, self.width = video, bout, start, end, names, credit, usual, width
         self.S, self.K = {k: calm(v) for k, v in said.items()}, kicks_of(bout)
-        self.cam = follow(bout.X, bout.at, np.zeros(len(bout.at), bool), start, end, (width * 9 // 16, width), .46, closest)
+        self.cam = follow(bout.X, bout.at, np.zeros(len(bout.at), bool), start, end, (width * 9 // 16, width), .44, closest)
 
     def draw(self, n, a, f, note, slow=0):
         b, S = self.b, self.S
@@ -123,8 +126,8 @@ class Shot:
         text(img, self.credit, 40, H - 38, 20, WHITE, "Medium")
         text(img, note, W - 40, H - 38, 20, WHITE, "Medium", "right")
         if slow:
-            box(img, W / 2 - 150, H - 366, W / 2 + 150, H - 306, alpha=.88)
-            text(img, f"Repetición a 1/{slow}", W / 2, H - 354, 28, GOLD, "Bold", "center")
+            box(img, W / 2 - 150, H - TALL, W / 2 + 150, H - TALL + 60, alpha=.88)
+            text(img, f"Repetición a 1/{slow}", W / 2, H - TALL + 12, 28, GOLD, "Bold", "center")
         return img
 
 

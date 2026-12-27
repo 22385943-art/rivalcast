@@ -84,15 +84,30 @@ y **a qué altura** (pierna, cuerpo o cabeza). Cuando llega, se mide cuál fue. 
 El arranque de una patada se aprende de kárate medido en 3D en laboratorio (Kyokushin, [CC0](https://doi.org/10.6084/m9.figshare.c.4981073), 9,9 GB, se baja aparte):
 2.513 patadas de 37 personas. Lo demás se ajusta con combates reales. Son tres, y **cada uno se predice solo con lo aprendido en los otros dos**.
 
-**¿Llega una patada?** Sin contar descansos ni a los que están lejos.
+**¿Llega una patada en 0,4 segundos?** Sin contar descansos ni a los que están lejos.
 
 | Combate | Patadas | Error frente a decir la frecuencia | Orden |
 |---|---|---|---|
-| Lamonte, 2015 | 23 | 38% menor (30 a 46) | 90% |
-| Lee, 2015 | 33 | 39% menor (31 a 47) | 88% |
-| Buset contra Achitkhuu, 2019 | 17 | 37% menor (21 a 47) | 82% |
+| Lamonte, 2015 | 23 | 52% menor (42 a 62) | 88% |
+| Lee, 2015 | 33 | 38% menor (24 a 49) | 89% |
+| Buset contra Achitkhuu, 2019 | 17 | 40% menor (21 a 51) | 82% |
 
 "Orden" es la frecuencia con que da más probabilidad a un momento con patada que a uno sin ella; el azar es 50%.
+Los tres juntos: dice 10% y pasa el 10% (n = 1.242), dice 32% y pasa el 31% (n = 380), dice 69% y pasa el 64% (n = 283).
+
+**¿Y antes de que la pierna arranque?** Patadas que llegarán entre 0,4 y 1,2 segundos después (`habits.py`).
+
+| | Error frente a decir la frecuencia |
+|---|---|
+| Distancia al rival, aprendida de otros | 7% menor (1 a 12) |
+| Más cuánto patea él, aprendido en el propio combate | **17% menor (10 a 24)** |
+
+- Al empezar, cada peleador cuenta como los demás; su historial pesa más cuantos más segundos se le han visto. Dar a los demás un peso de 30, 60 o 120 segundos deja la mejora entre el 15% y el 18%.
+- Casi todo lo que se gana es saber **cuánto** patea, no el instante: dentro de cada combate el orden es 65%, 64% y 45%. En el de 2019, que dura 51 segundos, no acierta el momento.
+- Por combates: Lamonte 25% (13 a 37), 2019 18% (11 a 22), Lee 4% (-8 a 13), que por sí solo no demuestra nada.
+- 21 de las 73 patadas llegan menos de 1,5 segundos después de una del rival. Se probó como señal: ayuda en dos combates y empeora en el de Lee, así que no se usa.
+  Tampoco se usan amagos, vaivén ni bote: con tres combates, sumarlos empeora.
+- Estas pruebas se hicieron sobre los mismos tres combates. Falta confirmarlo en otros.
 
 **¿Cuál?** Aciertos, y entre paréntesis lo que acertaría decir siempre lo más frecuente (n = 52 a 56 patadas).
 
@@ -106,8 +121,7 @@ El arranque de una patada se aprende de kárate medido en 3D en laboratorio (Kyo
 - **Pierna: sí se anticipa.** Dos décimas antes el error es un 44% menor (16 a 66); una décima antes, un 62% (42 a 77).
 - **Tipo: hay indicios.** 26% menor a tres décimas (11 a 39), pero a dos el intervalo toca el cero (-1 a 46). Faltan patadas.
 - **Altura: no se anticipa.** Casi todas van al cuerpo (68 de 73). El porcentaje que sale es la costumbre: la de todos, corregida con lo que él lleva lanzado.
-- A cuatro décimas no se sabe nada de la patada concreta. Se lee el arranque, no la intención.
-- Los porcentajes: con Lamonte se pasa (dice 31% y pasa el 14%, n = 218) y con Lee y 2019 se queda corto (dice 33% y pasa el 52%, n = 119).
+- A cuatro décimas no se sabe nada de cuál será.
 
 **El tipo se mide por el giro de la cadera** en el medio segundo largo anterior: menos de 45° es recta (frontal, lateral, de corte o descendente), más es circular, y más de 150°
 hacia atrás, giratoria. Con el nombre que da el laboratorio se confundían recta y circular: en taekwondo se arma de otra forma. Revisado a ojo en 17 patadas claras, coincide en 16.

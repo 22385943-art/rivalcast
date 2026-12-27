@@ -223,10 +223,3 @@ class Bout:
 def logit(p):
     p = np.clip(p, 1e-4, 1 - 1e-4)
     return np.log(p / (1 - p))
-
-
-def scaled(c, G):
-    out = np.full(G.shape, np.nan)
-    ok = ~np.isnan(G)
-    out[ok] = c.predict_proba(logit(G[ok])[:, None])[:, 1]
-    return out

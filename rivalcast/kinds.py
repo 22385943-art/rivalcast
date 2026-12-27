@@ -7,7 +7,8 @@ from pathlib import Path
 
 import numpy as np
 
-from .kicks import AHEAD, Bout, logit, scaled
+from .habits import distance, near, pace, rate, soon_truth
+from .kicks import AHEAD, Bout, logit
 
 KINDS = ["Recta", "Circular", "Giratoria"]
 FROM_LAB = {1: 0, 2: 1, 3: 1, 4: 2}              # frontal · circular baja y alta · giratoria
@@ -113,15 +114,29 @@ class Lab:
         return G, S
 
 
+def signs(bout, G):
+    """(T, 2, 3): el arranque que ve el laboratorio y la distancia."""
+    return np.concatenate([logit(G)[..., None], distance(bout)[:, None].repeat(2, 1)], -1)
+
+
+def moved(p, by):
+    return 1 / (1 + np.exp(-logit(p) - by))
+
+
 class What:
     """Aprende de unos combates y dice, en otro, si viene una patada y cuál. `bouts`: [(Bout, lectura de `Lab.read`)]."""
 
     def __init__(self, bouts, own=8):
         from sklearn.linear_model import LogisticRegression
-        self.own, g, y, F, lead, H, kind, zones = own, [], [], [], [], [], [], []
+        from sklearn.pipeline import make_pipeline
+        from sklearn.preprocessing import StandardScaler
+        self.own, g, y, F, lead, H, kind, zones, far, late = own, [], [], [], [], [], [], [], [], []
         for b, (G, S) in bouts:
             v, use = b.truth()
-            g.append(G[use]), y.append(v[use])
+            use &= near(b)
+            g.append(signs(b, G)[use]), y.append(v[use])
+            v, use = soon_truth(b)
+            far.append(distance(b)[:, None].repeat(2, 1)[use]), late.append(v[use])
             for k in kicks_of(b):
                 zones.append(k["zone"])
                 for q in range(1, AHEAD + 1):
@@ -131,17 +146,26 @@ class What:
                     F.append(s[:1]), lead.append(k["lead"])
                     if k["kind"] is not None:
                         H.append(s), kind.append(k["kind"])
-        self.scale = LogisticRegression(C=1e3).fit(logit(np.concatenate(g))[:, None], np.concatenate(y))
+        self.scale = make_pipeline(StandardScaler(), LogisticRegression()).fit(np.concatenate(g), np.concatenate(y))
+        self.soon = make_pipeline(StandardScaler(), LogisticRegression(C=.1)).fit(np.concatenate(far), np.concatenate(late))
+        self.rate, self.mean_soon = rate([b for b, _ in bouts]), float(np.concatenate(late).mean())
         self.lead = LogisticRegression(C=.3).fit(np.array(F), lead)
         self.kind = LogisticRegression(C=.3, max_iter=1000).fit(np.array(H), kind)
         self.usual = (np.bincount(zones, minlength=3) + 1) / (len(zones) + 3)
         self.mean = float(np.concatenate(y).mean())
 
     def __call__(self, bout, reading):
-        """dict de (T, 2, …): `coming`, `lead`, `kind` (3) y `zone` (3), esta última la costumbre: la de todos, corregida con lo que él lleva."""
+        """dict de (T, 2, …): `coming` (en 0,4 s), `soon` (entre 0,4 y 1,2 s), `lead`, `kind` (3), `zone` (3) y `pace` (1 es lo normal).
+
+        `zone` es la costumbre de todos corregida con lo que él lleva lanzado, y `coming` y `soon`, con cuánto patea.
+        """
         G, S = reading
         ok, T = ~np.isnan(S).any(-1), len(G)
-        out = dict(coming=scaled(self.scale, G), lead=np.full((T, 2), np.nan), kind=np.full((T, 2, 3), np.nan), zone=np.zeros((T, 2, 3)))
+        seen, own = ~np.isnan(G), np.log(pace(bout, self.rate))
+        out = dict(coming=np.full((T, 2), np.nan), soon=np.full((T, 2), np.nan), lead=np.full((T, 2), np.nan), kind=np.full((T, 2, 3), np.nan), zone=np.zeros((T, 2, 3)), pace=np.exp(own))
+        out["coming"][seen] = moved(self.scale.predict_proba(signs(bout, G)[seen])[:, 1], own[seen])
+        seen = ~np.isnan(bout.X[..., 0, 0])
+        out["soon"][seen] = moved(self.soon.predict_proba(distance(bout)[:, None].repeat(2, 1)[seen])[:, 1], own[seen])
         out["lead"][ok] = self.lead.predict_proba(S[ok][:, :1])[:, 1]
         kinds = np.zeros((ok.sum(), 3))
         kinds[:, self.kind.classes_] = self.kind.predict_proba(S[ok])
@@ -164,7 +188,7 @@ def compare(p, base, blocks=None, seed=0):
     return 100 * (1 - a.sum() / c.sum()), *np.percentile(100 * (1 - a[pick].sum(1) / c[pick].sum(1)), [2.5, 97.5])
 
 
-def exam(bouts, readings, seconds=(.4, .3, .2, .1), near=4.5):
+def exam(bouts, readings, seconds=(.4, .3, .2, .1)):
     """Cada combate se predice con lo aprendido en los demás. Devuelve (aviso por combate, desglose por antelación, predicciones)."""
     from sklearn.metrics import roc_auc_score
     said, coming, rows = {}, {}, []
@@ -172,13 +196,18 @@ def exam(bouts, readings, seconds=(.4, .3, .2, .1), near=4.5):
         w = What([(bouts[o], readings[o]) for o in bouts if o != name])
         said[name] = s = w(b, readings[name])
         (y, use), P = b.truth(), s["coming"]
-        use = use & (b.gap < near)[:, None]                                          # sin descansos ni pausas: ahí acertar es gratis
+        use = use & near(b)                                          # sin descansos ni pausas: ahí acertar es gratis
         t = (np.arange(len(P)) // 60)[:, None].repeat(2, 1)[use]
         fair = lambda p: np.where(y[use], p, 1 - p)
         coming[name] = dict(patadas=len(kicks_of(b)), momentos=int(use.sum()), orden=roc_auc_score(y[use], P[use]),
                             mejora=compare(fair(P[use]), fair(np.full(use.sum(), w.mean)), t),
                             cumple=[(int(q.sum()), 100 * P[q].mean(), 100 * y[q].mean()) for lo, hi in ((0, .05), (.05, .2), (.2, .5), (.5, 1.01))
                                     for q in [use & (P >= lo) & (P < hi)] if q.any()])
+        (y, use), P = soon_truth(b), s["soon"]
+        t = (np.arange(len(P)) // 90)[:, None].repeat(2, 1)[use]
+        fair = lambda p: np.where(y[use], p, 1 - p)
+        coming[name]["pronto"] = dict(orden=roc_auc_score(y[use], P[use]), mejora=compare(fair(P[use]), fair(np.full(use.sum(), w.mean_soon)), t),
+                                      partes=(fair(P[use]), fair(np.full(use.sum(), w.mean_soon)), t))
         base_lead = np.mean([k["lead"] for o in bouts if o != name for k in kicks_of(bouts[o]) if k["lead"] is not None])
         base_kind = np.bincount([k["kind"] for o in bouts if o != name for k in kicks_of(bouts[o]) if k["kind"] is not None], minlength=3) + 1.
         for k in kicks_of(b):
