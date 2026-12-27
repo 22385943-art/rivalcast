@@ -142,7 +142,10 @@ def main():
         for k, (m, lo, hi) in r["mejora"].items():
             print(f"error {m:.1f}% menor que '{k}' ({lo:.1f} a {hi:.1f})")
     elif a.cmd == "strikes":
-        from .strikes import exam, load_all
+        from .strikes import exam, kick_targets, load_all
+        for when, r in kick_targets(a.folder).items():
+            print(f"destino de la patada, {when}: error {r['mejora']:.1f}% menor que con la frecuencia ({r['entre'][0]:.1f} a {r['entre'][1]:.1f}), "
+                  f"aciertos {100 * r['aciertos']:.0f}% frente a {100 * r['frecuencia']:.0f}%, {r['n']} patadas")
         for name, r in exam(load_all(a.folder)):
             print(f"{name}: {r['golpes']} golpes anotados, {r['n']} momentos")
             for k, (m, lo, hi) in r["mejora"].items():

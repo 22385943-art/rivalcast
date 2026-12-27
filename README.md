@@ -214,6 +214,16 @@ Los ajustes se eligieron en los otros tres combates, con golpes encontrados por 
 - Sin imagen no se sabe quién es quién tras un corte de plano: no hay hábitos por peleador.
 - La pareja de peleadores se elige mirando el combate entero; acierta 164 de los 182 peleadores anotados. Los porcentajes solo miran el pasado.
 
+**¿Y a dónde va la patada?** Con estos datos no se puede saber. 133 patadas anotadas (51 a la pierna, 58 al cuerpo, 24 a la cabeza), cada combate aprendiendo de los otros:
+
+| Momento | Error frente a decir la frecuencia de cada destino | Aciertos |
+|---|---|---|
+| Medio segundo antes | 0,4% mayor (1,3 mayor a 0,4 menor) | 36% frente a 33% |
+| Durante la patada | 1,0% menor (0,0 a 2,0) | 45% frente a 33% |
+
+El detector con que se sacaron los puntos pierde el pie en plena patada: en las altas, el pie sale tan bajo como en las bajas. La rodilla y la mano sí se mueven a su tiempo.
+Hacen falta patadas con el pie bien seguido.
+
 ### Lectura de combate real
 
 Medida a mano en fotogramas de un vídeo de kickboxing (AAVISIE, «EK Kickboksen in de IISPA», 2023, CC BY 3.0, vía Wikimedia Commons), a unos 6 por segundo.

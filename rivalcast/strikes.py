@@ -227,3 +227,42 @@ def exam(fights):
     for name, g in fights.items():
         if g.dense:
             yield name, judge(StrikeModel().fit([h for h in fights.values() if h is not g]), g, g.events)
+
+
+KICKS = ["Leg Kick", "Body Kick", "High Kick"]
+LAGS = {"medio segundo antes": (-30, -24, -18, -12), "durante la patada": (-9, -5, -2, 0, 2, 5, 9)}
+
+
+def kick_targets(folder, seed=0):
+    """¿Se sabe si una patada va a la pierna, al cuerpo o a la cabeza? Cada combate se examina aprendiendo de los otros cuatro.
+
+    Devuelve por momento: patadas, mejora frente a la frecuencia de cada destino, intervalo, y aciertos del modelo y de la frecuencia.
+    """
+    from sklearn.decomposition import PCA
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.pipeline import make_pipeline
+    from sklearn.preprocessing import StandardScaler
+    knee, name, y, X = 21, [], [], {k: [] for k in LAGS}
+    for n in FIGHTS:
+        d = load(folder, n)
+        C = canonical(smooth(d["X"], d["jump"]))
+        for f, label, _ in d["notes"]:
+            if label not in KICKS or not 40 < f < len(C) - 15 or d["ok"][f - 12:f + 9].mean() <= 0.7:
+                continue
+            c = C[f - 6:f + 7]
+            j = int((c[:, :, knee].max(0) + 0.5 * c[:, :, FOOT + 1].max(0)).argmax())     # quien más sube la pierna
+            name.append(n), y.append(KICKS.index(label))
+            for k, lags in LAGS.items():
+                X[k].append(np.concatenate([C[f + g, j] for g in lags]))
+    name, y, out = np.array(name), np.array(y), {}
+    pick = np.random.default_rng(seed).integers(0, len(y), (2000, len(y)))
+    for k in LAGS:
+        x, P, B = np.stack(X[k]), np.zeros((len(y), 3)), np.zeros((len(y), 3))
+        for n in np.unique(name):
+            t = name != n
+            m = make_pipeline(StandardScaler(), PCA(6, random_state=0), StandardScaler(), LogisticRegression(C=0.005, max_iter=500)).fit(x[t], y[t])
+            P[~t], B[~t] = m.predict_proba(x[~t]), (np.bincount(y[t], minlength=3) + 1) / (t.sum() + 3)
+        a, b = log_loss(y, P), log_loss(y, B)
+        out[k] = dict(n=len(y), mejora=100 * (1 - a.sum() / b.sum()), entre=np.percentile(100 * (1 - a[pick].sum(1) / b[pick].sum(1)), [2.5, 97.5]),
+                      aciertos=(P.argmax(1) == y).mean(), frecuencia=(B.argmax(1) == y).mean())
+    return out
