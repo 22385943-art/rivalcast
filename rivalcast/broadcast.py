@@ -224,10 +224,10 @@ def no_teleport(X, cut, patience=20):
     return X
 
 
-def read_round(path, start, end, uniforms, net):
+def read_round(path, start, end, uniforms, net, fps=READ_FPS):
     """Puntos (T, 2, 17, 3) en unidades de alto de imagen, NaN si no se ve; qué fotogramas siguen a un corte de plano; y su segundo."""
     X, cut, at, last, prev, alone = [], [], [], None, None, 0
-    for t, f in frames(path, READ_FPS, start, end):
+    for t, f in frames(path, fps, start, end):
         h, w = f.shape[:2]
         tiny = cv2.resize(f, (48, 27), interpolation=cv2.INTER_AREA).astype(np.int16)
         jump = prev is not None and np.abs(tiny - prev).mean() > 26

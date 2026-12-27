@@ -20,8 +20,8 @@ python -m rivalcast fetch             # lista
 python -m rivalcast fetch boxeo-2011-141
 ```
 
-Son 9 programas y unas 8 horas y media de MMA y boxeo, de dominio público (DVIDS), en la versión web. En boxeo varios púgiles repiten de un año a otro.
-No incluyen a nadie de la UFC: los vídeos de la UFC tienen dueño y no se descargan desde aquí. Los nueve se han descargado enteros.
+Son 9 programas, unas 8 horas y media de MMA y boxeo, y un resumen de 10 minutos con taekwondo. Todo de dominio público (DVIDS), en la versión web. En boxeo varios púgiles repiten de un año a otro.
+No incluyen a nadie de la UFC: los vídeos de la UFC tienen dueño y no se descargan desde aquí. Los diez se han descargado enteros.
 
 ## Boxeo real: qué mano va a salir
 
@@ -65,6 +65,43 @@ Límites:
 - Son aficionados con casco y camiseta de color. Con el torso desnudo no se ha medido.
 - Las cifras son de asaltos leídos antes de que el lector eligiera a los dos como pareja. Al revisar 8 fotogramas en que cambia, 6 quedan mejor.
 - La guardia (diestro o zurdo) se toma de todos los asaltos de cada uno, como un dato de ficha.
+
+## Taekwondo real: ver venir la patada
+
+```
+python -m rivalcast fetch taekwondo-2019
+pip install -e ".[lab]"
+python -m rivalcast kicks videos/20191025_taekwondo-2019.mp4 --start 6:48.7 --end 7:39.7 --lab carpeta_con_los_C3D --names "Buset,Achitkhuu" --out patadas.mp4
+```
+
+Aprende de patadas de kárate medidas en 3D en laboratorio (Kyokushin, [CC0](https://doi.org/10.6084/m9.figshare.c.4981073), 9,9 GB, se bajan aparte) y se examina en un combate
+de taekwondo que no ha visto. `lab.py` mira cada patada desde ángulos al azar; `kicks.py` lee el vídeo y mide; `kick_video.py` dibuja.
+
+**En laboratorio**: ¿frontal, circular baja, circular alta o giratoria? 2.513 patadas de 37 personas, siempre en personas no vistas. Decir la más frecuente acierta el 24%.
+
+| Segundos antes del impacto | 0,8 | 0,5 | 0,4 | 0,3 | 0,2 | 0,1 | 0 |
+|---|---|---|---|---|---|---|---|
+| Aciertos | 42% | 56% | 61% | 74% | 87% | 93% | 94% (92 a 96) |
+
+**En el combate real**: ¿llega una patada en 0,4 segundos? 17 patadas, 1.812 momentos.
+
+| Segundos antes del impacto | 0,40 | 0,33 | 0,27 | 0,20 | 0,13 |
+|---|---|---|---|---|---|
+| Orden | 52% | 61% | 78% | **93%** | 98% |
+
+"Orden" es la frecuencia con que da más probabilidad a ese momento que a uno sin patada; el azar es 50%.
+
+- **Ve venir la patada cuando ya ha empezado, unas dos décimas antes.** A cuatro décimas no sabe nada. No es estrategia: es leer el arranque.
+- Ajustado con la primera mitad y examinado en la segunda (9 patadas), el error es un 16% menor que con la frecuencia (1,6 a 29,3). Con un solo entrenamiento, entre 10 semillas,
+  fue del 12% al 19% y en 3 el intervalo incluía el cero: por eso se promedian cuatro. **Es un indicio, no una prueba.**
+- Los porcentajes del vídeo se ajustan con el resto del combate, nunca con los 10 segundos que se muestran. Dice 10% y pasa el 8% (n = 428); dice 33%, el 41% (n = 170); dice 62%, el 53% (n = 36).
+- Pasa del 30% en las dos últimas décimas en 12 de las 17 patadas. A cambio, da 33 avisos falsos de más del 30% en 55 segundos leídos (los dos sumados), casi todos de una pierna que sube a media altura y vuelve.
+- En 5 patadas falta la lectura en alguno de esos instantes; ahí sale "Sin localizar" y no cuentan en la tabla.
+- **A dónde irá no se predice.** En laboratorio se distingue; en este combate no: las 17 fueron al cuerpo y el modelo fallaba más que decir siempre "cuerpo".
+  El vídeo enseña la altura y la pierna *medidas* cuando ya ha llegado. Qué pierna es no se ha comprobado a mano.
+- Las 17 patadas se comprobaron en la imagen. El programa descartó otra detección, que era un error de lectura. No se ha contado cuántas se le escapan.
+- Las reglas de lectura (color del peto, saltos imposibles, medio gesto visto) se ajustaron con este mismo combate. Falta medirlo en otros.
+- Necesita petos azul y rojo.
 
 ## MMA real: ¿sirve en una disciplina que no ha visto?
 
@@ -222,7 +259,7 @@ Los ajustes se eligieron en los otros tres combates, con golpes encontrados por 
 | Durante la patada | 1,0% menor (0,0 a 2,0) | 45% frente a 33% |
 
 El detector con que se sacaron los puntos pierde el pie en plena patada: en las altas, el pie sale tan bajo como en las bajas. La rodilla y la mano sí se mueven a su tiempo.
-Hacen falta patadas con el pie bien seguido.
+Con patadas bien seguidas, en laboratorio sí se distingue (arriba, en taekwondo).
 
 ### Lectura de combate real
 

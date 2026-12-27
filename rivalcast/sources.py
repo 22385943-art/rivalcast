@@ -1,6 +1,6 @@
 """Peleas reales que cualquiera puede ver gratis: dominio público de EE. UU., publicadas en DVIDS.
 
-MMA del ejército y boxeo entre los cuatro cuerpos, con púgiles que se repiten de un año a otro. Se usa la versión web que
+MMA del ejército, boxeo entre los cuatro cuerpos, con púgiles que se repiten de un año a otro, y taekwondo militar internacional. Se usa la versión web que
 reproduce la propia ficha; la alta resolución pide cuenta y no se toca. Derechos: dominio público, sin dar a entender que
 el Departamento respalda el proyecto y respetando la imagen de las personas (https://www.dvidshub.net/about/copyright).
 """
@@ -24,6 +24,7 @@ CATALOG = {
     "boxeo-2012-141": (151565, 20120309, "boxing", 56, [("141 libras", "hassan", "philpot"), ("141 libras", "herring", "ramos"), ("141 libras, final", "hassan", "herring")]),
     "boxeo-2012-165": (151538, 20120323, "boxing", 53, [("165 libras", "magallanes", "logan"), ("165 libras", "silva", "moore"), ("165 libras, final", "magallanes", "moore")]),
     "boxeo-2012-132": (151471, 20120430, "boxing", 55, [("132 libras", "ramirez", "southichack"), ("132 libras", "davies", "roque"), ("132 libras, final", "ramirez", "roque")]),
+    "taekwondo-2019": (720141, 20191025, "taekwondo", 10, [("Primera ronda, de 6:48 a 7:40", "buset", "achitkhuu")]),      # resumen con planos sueltos
 }
 
 
